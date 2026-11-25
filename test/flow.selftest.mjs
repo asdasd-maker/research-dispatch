@@ -5,7 +5,7 @@
 // 三条硬约束与其它自检同款：不联网、不碰工作树（夹具全在 mktemp 副本里）、
 // 收尾给结论行。status/preview 用例需要 Git Bash（与 selftest_pending 同依赖）。
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -181,7 +181,10 @@ try {
     assert.match(String(res.hint), /DSH_DISPATCH_BASH/);
   });
   t('真机 PATH 只留 system32 时解析不到可用 bash（转发器一律拒）', () => {
-    const res = ft.resolveBash({ env: { PATH: 'C:\\Windows\\System32' }, exists: (p) => fs.existsSync(p) });
+    const res = ft.resolveBash({
+      env: { PATH: 'C:\\Windows\\System32' },
+      exists: (p) => !/[\\/]Program Files(?: \(x86\))?[\\/]Git[\\/]/i.test(p) && fs.existsSync(p),
+    });
     assert.equal(res.ok, false);
     assert.equal(res.reason, 'bash-unavailable');
     assert.match(String(res.hint), /DSH_DISPATCH_BASH/);
@@ -507,6 +510,242 @@ try {
       assert.equal(pvRes.stages.diverge.use_dead_ends, false);
     } finally {
       fs.rmSync(st4, { recursive: true, force: true });
+    }
+  });
+
+  console.log('── 12) P1-9 / P1-5 回归：state_get 严格只读不刷 .bak、.flow 符号链接边界拦截与超时强杀兜底');
+  await ta('P1-9：只读 state_get 遇损坏 JSON 不写 .corrupt.*.bak；writeState 才留存备份，且拒绝对越界 .flow 符号链接读写', async () => {
+    const corrDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-ro-corrupt-'));
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-outside-'));
+    const escDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-escape-'));
+    try {
+      fs.mkdirSync(path.join(corrDir, '.flow'), { recursive: true });
+      fs.writeFileSync(path.join(corrDir, '.flow', 'state.json'), '{broken-json', 'utf8');
+
+      // 连续调用两次只读 state_get：不得产生任何 .bak 文件
+      const g1 = await ft.dispatchFlow({ action: 'state_get' }, { repoRoot: corrDir });
+      const g2 = await ft.dispatchFlow({ action: 'state_get' }, { repoRoot: corrDir });
+      assert.equal(g1.ok, true);
+      assert.equal(g1.exists, false);
+      assert.equal(g2.ok, true);
+      const baksBeforeWrite = fs.readdirSync(path.join(corrDir, '.flow')).filter((f) => f.includes('.corrupt.'));
+      assert.equal(baksBeforeWrite.length, 0, '只读 state_get 绝不得创建 .corrupt.*.bak 备份：' + JSON.stringify(baksBeforeWrite));
+
+      // 执行 state_set 写盘前应留存 1 份损坏备份并成功写入新状态
+      const s1 = await ft.dispatchFlow({ action: 'state_set', step: 'recovered' }, { repoRoot: corrDir });
+      assert.equal(s1.ok, true);
+      assert.equal(s1.state.step, 'recovered');
+      const baksAfterWrite = fs.readdirSync(path.join(corrDir, '.flow')).filter((f) => f.startsWith('state.json.corrupt.') && f.endsWith('.bak'));
+      assert.equal(baksAfterWrite.length, 1, 'writeState 覆写损坏文件前必须保留 1 份 .corrupt.*.bak 备份');
+
+      // .flow 符号链接/目录联接指向工作区外时，readState / writeState / state_get / state_set 均须拒绝
+      fs.writeFileSync(path.join(outsideDir, 'state.json'), JSON.stringify({ step: 'outside-secret' }), 'utf8');
+      let linked = false;
+      try {
+        fs.symlinkSync(outsideDir, path.join(escDir, '.flow'), process.platform === 'win32' ? 'junction' : 'dir');
+        linked = true;
+      } catch {
+        linked = false;
+      }
+      if (linked) {
+        assert.throws(() => ft.readState(escDir), /越出工作区/, 'readState 必须拒绝越界 .flow 符号链接');
+        assert.throws(() => ft.writeState(escDir, { step: 'pwn' }), /越出工作区/, 'writeState 必须拒绝越界 .flow 符号链接');
+        const gEsc = await ft.dispatchFlow({ action: 'state_get' }, { repoRoot: escDir });
+        assert.equal(gEsc.ok, false, 'state_get 遇越界 .flow 符号链接必须 fail-closed');
+        const sEsc = await ft.dispatchFlow({ action: 'state_set', step: 'pwn' }, { repoRoot: escDir });
+        assert.equal(sEsc.ok, false, 'state_set 遇越界 .flow 符号链接必须 fail-closed');
+        assert.equal(JSON.parse(fs.readFileSync(path.join(outsideDir, 'state.json'), 'utf8')).step, 'outside-secret',
+          '仓外目标文件绝不得被改写');
+      }
+    } finally {
+      fs.rmSync(corrDir, { recursive: true, force: true });
+      fs.rmSync(outsideDir, { recursive: true, force: true });
+      fs.rmSync(escDir, { recursive: true, force: true });
+    }
+  });
+
+  await ta('R2 P1-8：多进程并发 writeState 经独占文件锁串行合并 answers 零丢失', async () => {
+    const raceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-state-race-'));
+    try {
+      const ftUrl = pathToFileURL(path.join(SRC, 'lib', 'flow-tools.mjs')).href;
+      const workerCount = 6;
+      const procs = [];
+      for (let i = 0; i < workerCount; i += 1) {
+        const key = 'k' + i;
+        const code = [
+          'import { writeState } from ' + JSON.stringify(ftUrl) + ';',
+          'for (let round = 0; round < 3; round += 1) {',
+          '  writeState(' + JSON.stringify(raceDir) + ', { step: "s-" + ' + i + ', answers: { [' + JSON.stringify(key) + ' + "_" + round]: { answer: "v-" + ' + i + ' + "-" + round, origin: "human" } } });',
+          '}',
+        ].join('\n');
+        procs.push(new Promise((resolve, reject) => {
+          const child = spawn(process.execPath, ['--input-type=module', '-e', code], {
+            stdio: ['ignore', 'pipe', 'pipe'],
+            windowsHide: true,
+          });
+          let err = '';
+          child.stderr.on('data', (d) => { err += String(d); });
+          child.on('error', reject);
+          child.on('close', (rc) => resolve({ rc, err }));
+        }));
+      }
+      const results = await Promise.all(procs);
+      for (const r of results) {
+        assert.equal(r.rc, 0, '并发 writeState 子进程应全部成功退 0，stderr: ' + r.err);
+      }
+      const finalState = ft.readState(raceDir);
+      assert.ok(finalState && finalState.answers, '并发合并后 state.json 必须可读');
+      for (let i = 0; i < workerCount; i += 1) {
+        for (let round = 0; round < 3; round += 1) {
+          const k = 'k' + i + '_' + round;
+          assert.equal(
+            finalState.answers[k]?.answer,
+            'v-' + i + '-' + round,
+            '并发 writeState 丢失了键 ' + k + '：' + JSON.stringify(Object.keys(finalState.answers)),
+          );
+        }
+      }
+      assert.equal(fs.existsSync(ft.statePath(raceDir) + '.lock'), false, '并发写入结束后不应残留 .lock 文件');
+    } finally {
+      fs.rmSync(raceDir, { recursive: true, force: true });
+    }
+  });
+
+  console.log('── 13) R6 Codex P1-3：DSH 向导（index.js apply）preview 与普通 CLI dispatch.mjs plan 阵容完全一致（忽略未显式开启的 cordis.patch.yml）');
+  await ta('R6 P1-3：存在不同评审票的 cordis.patch.yml 时，index.js 注册的 preview/agents/status 与 CLI plan 一致以 seats.json 为单一真源', async () => {
+    const p13Repo = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-p13-repo-'));
+    const fakeDshHome = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-p13-dshhome-'));
+    const prevDshHome = process.env.DSH_HOME;
+    const prevUsePatch = process.env.DSH_DISPATCH_USE_PATCH;
+    const prevSettings = process.env.DSH_DISPATCH_SETTINGS;
+    try {
+      fs.mkdirSync(path.join(p13Repo, 'dispatch'), { recursive: true });
+      fs.mkdirSync(path.join(p13Repo, 'ideas', 'briefs'), { recursive: true });
+      fs.mkdirSync(path.join(fakeDshHome, 'profiles', 'desktop'), { recursive: true });
+
+      fs.writeFileSync(path.join(p13Repo, 'ideas', 'briefs', 'idea_01.md'), [
+        '<!-- meta role=brief idea=idea_01 anchor=none -->',
+        '### Baseline',
+        'ResNet-50 Top-1 = 78.4%',
+        '### Idea',
+        '**ID**: idea_01',
+      ].join('\n'), 'utf8');
+
+      // dispatch/seats.json 定义 2 票：codex:seats-codex-model + claude:seats-claude-model
+      fs.writeFileSync(path.join(p13Repo, 'dispatch', 'seats.json'), JSON.stringify({
+        version: 2,
+        paths: { cards_dir: 'ideas/cards', workers_dir: 'workers', require_anchor: false },
+        default_backends: ['codex', 'claude'],
+        policy: { require_unique_models: false },
+        lineup: {
+          scout: { seat: 'codex', model: 'seats-scout-model' },
+          diverge: { seat: 'claude', model: 'seats-diverge-model', count: 9, use_dead_ends: true },
+          review: [
+            { seat: 'codex', model: 'seats-codex-model' },
+            { seat: 'claude', model: 'seats-claude-model' },
+          ],
+          novelty: { seat: 'claude', model: 'seats-novelty-model' },
+        },
+        seats: [
+          { id: 'codex', kind: 'cli', enabled: true, command: process.execPath, argv: ['-v'], identity: { kind: 'config', explicit_env: 'CODEX_MODEL' } },
+          { id: 'claude', kind: 'cli', enabled: true, command: process.execPath, argv: ['-v'], identity: { kind: 'config', explicit_env: 'CLAUDE_MODEL' } },
+          { id: 'dsh', kind: 'cli', enabled: true, command: process.execPath, argv: ['-v'], identity: { kind: 'config', explicit_env: 'DSH_MODEL' } },
+          { id: 'kimi', kind: 'cli', enabled: true, command: process.execPath, argv: ['-v'], identity: { kind: 'config', explicit_env: 'KIMI_MODEL' } },
+          { id: 'agy', kind: 'cli', enabled: true, command: process.execPath, argv: ['-v'], identity: { kind: 'agy', explicit_env: 'AGY_MODEL' } },
+        ],
+      }, null, 2), 'utf8');
+
+      // 假 DSH_HOME/profiles/desktop/cordis.patch.yml 刻意写入完全不同的 3 票（dsh/kimi/agy 与不同模型）
+      fs.writeFileSync(path.join(fakeDshHome, 'profiles', 'desktop', 'cordis.patch.yml'), [
+        '- enabled: true',
+        '  id: research-dispatch',
+        '  config:',
+        '    repoRoot: ' + JSON.stringify(p13Repo),
+        '    scoutCommand: kimi',
+        '    scoutModel: patch-scout-model',
+        '    divergeCommand: agy',
+        '    divergeModel: patch-diverge-model',
+        '    divergeCount: "4"',
+        '    reviewVotes: "dsh:patch-dsh-model,kimi:patch-kimi-model,agy:patch-agy-model"',
+        '    noveltyCommand: dsh',
+        '    noveltyModel: patch-novelty-model',
+      ].join('\n') + '\n', 'utf8');
+
+      process.env.DSH_HOME = fakeDshHome;
+      delete process.env.DSH_DISPATCH_USE_PATCH;
+      delete process.env.DSH_DISPATCH_SETTINGS;
+
+      // 通过 index.js apply() 注册 research_dispatch 向导工具并执行 preview / agents / status
+      const p13Defs = [];
+      idx.apply(mkCtx(p13Defs), { repoRoot: p13Repo, seatsFile: 'dispatch/seats.json' });
+      assert.equal(p13Defs.length, 1, 'apply 应注册 research_dispatch 工具');
+
+      const pv = await p13Defs[0].execute({ action: 'preview', brief: 'ideas/briefs/idea_01.md' });
+      assert.equal(pv.ok, true, 'preview 应成功：' + JSON.stringify(pv));
+      assert.equal(pv.rc, 0, 'preview 退出码应为 0');
+
+      // 同步运行普通 CLI dispatch.mjs plan（默认 useDshPatch: false）做逐项对账
+      const cliEnv = { ...process.env, DSH_HOME: fakeDshHome };
+      delete cliEnv.DSH_DISPATCH_USE_PATCH;
+      delete cliEnv.DSH_DISPATCH_SETTINGS;
+      const cliBin = path.join(SRC, 'bin', 'dispatch.mjs');
+      const cliPlan = spawnSync(process.execPath, [cliBin, 'plan', 'ideas/briefs/idea_01.md'], {
+        cwd: p13Repo,
+        env: cliEnv,
+        encoding: 'utf8',
+        windowsHide: true,
+      });
+      assert.equal(cliPlan.status, 0, 'CLI plan 应成功，stderr=' + cliPlan.stderr + ' stdout=' + cliPlan.stdout);
+
+      const cliPlanJson = JSON.parse(String(cliPlan.stdout || '{}'));
+      const cliSlots = Array.isArray(cliPlanJson.plan)
+        ? cliPlanJson.plan.map((p) => ({ seat: p.seat, model: p.requested_model }))
+        : [];
+      const pvSlots = (pv.stages && pv.stages.review && pv.stages.review.slots) || [];
+      const pvNormalized = pvSlots.map((s) => ({ seat: s.seat, model: s.model }));
+      const reportVotes = [...String(pv.report || '').matchAll(/^==\s+(\S+)\s+评审\s+idea_01\s+\(([^)]+)\)/gm)]
+        .map((m) => ({ seat: m[1], model: m[2] }));
+
+      assert.equal(pvSlots.length, 2, 'preview 有效评审票数应为 2（seats.json），实得：' + JSON.stringify(pvSlots));
+      assert.equal(cliSlots.length, 2, 'CLI plan 有效评审票数应为 2（seats.json），实得：' + JSON.stringify(cliSlots));
+      assert.deepEqual(
+        pvNormalized,
+        cliSlots,
+        'DSH 向导 preview stages.review 席位/模型/票数必须与普通 CLI plan 完全一致',
+      );
+      assert.deepEqual(
+        reportVotes,
+        cliSlots,
+        'DSH 向导 preview 实际干跑报告的评审席位/模型/票数必须与普通 CLI plan 完全一致',
+      );
+      assert.deepEqual(
+        pvNormalized,
+        [
+          { seat: 'codex', model: 'seats-codex-model' },
+          { seat: 'claude', model: 'seats-claude-model' },
+        ],
+        '有效评审票必须来自 dispatch/seats.json',
+      );
+      for (const forbiddenTok of ['patch-dsh-model', 'patch-kimi-model', 'patch-agy-model']) {
+        assert.ok(!String(pv.report || '').includes(forbiddenTok), 'preview 报告绝不得混入 cordis.patch.yml 模型 ' + forbiddenTok);
+        assert.ok(!String(cliPlan.stdout || '').includes(forbiddenTok), 'CLI plan 输出绝不得混入 cordis.patch.yml 模型 ' + forbiddenTok);
+      }
+
+      const agRes = await p13Defs[0].execute({ action: 'agents' });
+      assert.equal(agRes.ok, true);
+      assert.equal(agRes.stages.review.slots.length, 2);
+      assert.equal(agRes.stages.scout.model, 'seats-scout-model');
+      assert.equal(agRes.stages.diverge.count, 9);
+      const stP13 = await p13Defs[0].execute({ action: 'status' });
+      assert.equal(stP13.ok, true);
+      assert.equal(stP13.stages.review.slots.length, 2);
+      assert.equal(stP13.stages.novelty.model, 'seats-novelty-model');
+    } finally {
+      if (prevDshHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prevDshHome;
+      if (prevUsePatch === undefined) delete process.env.DSH_DISPATCH_USE_PATCH; else process.env.DSH_DISPATCH_USE_PATCH = prevUsePatch;
+      if (prevSettings === undefined) delete process.env.DSH_DISPATCH_SETTINGS; else process.env.DSH_DISPATCH_SETTINGS = prevSettings;
+      fs.rmSync(p13Repo, { recursive: true, force: true });
+      fs.rmSync(fakeDshHome, { recursive: true, force: true });
     }
   });
 

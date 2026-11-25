@@ -1505,8 +1505,9 @@ try {
     ].join('\n'), 'utf8');
 
     const cfg = JSON.parse(fs.readFileSync(path.join(v21Ws, 'dispatch', 'seats.json'), 'utf8'));
-    for (const id of ['agy', 'codex', 'claude']) {
+    for (const id of ['agy', 'codex', 'claude', 'kimi']) {
       const s = cfg.seats.find((x) => x.id === id);
+      if (!s) continue;
       s.command = process.execPath;
       s.argv = [mockWorker, '-p', '{payload}'];
       s.payload_position = 'argv';
@@ -1711,6 +1712,7 @@ try {
     const cTemplate = [
       '## §0 元信息',
       '- exp_id: exp_freeze_check',
+      '- 关联工单与裁决: none',
       '- baseline: none',
       '- 数据集与 split: MathVista testmini (1000)',
       '## §1 Hypothesis',
@@ -2077,7 +2079,7 @@ try {
     // 6) P1 #10：从未冻结过的契约使用 --re-record 必须失败
     const cNever = path.join(p1Ws, 'contract', 'exp_never.v1.md');
     fs.writeFileSync(cNever, [
-      '## §0 元信息\n- exp_id: exp_never\n- baseline: none\n- 数据集与 split: MME (200)',
+      '## §0 元信息\n- exp_id: exp_never\n- 关联工单与裁决: none\n- baseline: none\n- 数据集与 split: MME (200)',
       '## §1 Hypothesis\nAcc >= 80.0% (+2.0pp)。',
       '## §2 实现锚点\n- 超参: lr=1e-6\n- metric: Acc\n- 计算预算: 1xA800 1h\n- 代码对应: train.py',
       '## §3 成功信号\n- S1: Acc >= 80.0%',
@@ -2265,7 +2267,7 @@ try {
     fs.mkdirSync(badClPath);
     const badClContract = path.join(badClWs, 'contract', 'exp_cl.v1.md');
     fs.writeFileSync(badClContract, [
-      '## §0 元信息\n- exp_id: exp_cl\n- baseline: none\n- 数据集与 split: MME (200)',
+      '## §0 元信息\n- exp_id: exp_cl\n- 关联工单与裁决: none\n- baseline: none\n- 数据集与 split: MME (200)',
       '## §1 Hypothesis\nAcc >= 80.0% (+2.0pp)。',
       '## §2 实现锚点\n- 超参: lr=1e-6\n- metric: Acc\n- 计算预算: 1xA800 1h\n- 代码对应: train.py',
       '## §3 成功信号\n- S1: Acc >= 80.0%',
@@ -2590,6 +2592,11 @@ try {
     }
 
     // (b) novelty idea_flat_only --topic _flat 按 ID 定位必须命中平铺 ideas/briefs/idea_flat_only.md（不得误查 ideas/_flat/briefs/）
+    const defSeatsPath = path.join(defWs, 'dispatch', 'seats.json');
+    const defSeatsCfg = JSON.parse(fs.readFileSync(defSeatsPath, 'utf8'));
+    const defClaudeSeat = defSeatsCfg.seats.find((s) => s.id === 'claude');
+    if (defClaudeSeat) defClaudeSeat.command = process.execPath;
+    fs.writeFileSync(defSeatsPath, JSON.stringify(defSeatsCfg, null, 2) + '\n', 'utf8');
     const flatNovRc = await runMod.runNovelty({
       root: defWs,
       brief: 'idea_flat_only',
@@ -2626,6 +2633,2099 @@ try {
     assert.ok(snapFreshFlat.topics.some((t) => t.id === '_flat'), '收口 6：首次平铺 S2 运行时 discoverTopics 必须暴露 _flat 课题');
     assert.equal(snapFreshFlat.activeRun && snapFreshFlat.activeRun.topic, '_flat', '收口 6：桌面快照应自动聚焦正在运行的首次平铺 S2 任务');
     tel.finishRunTelemetry(freshFlatWs, flatS2Id, { status: 'done', rc: 0 });
+  });
+
+  t('S11 [Bug 1/4/5 专项回归] 多行拆单提取 / 契约盘面裁决校验与 go 模板 / _summary 整票截断与 Markdown 平衡', () => {
+    const bugWs = mkTmp('bug-1-4-5-reg');
+    wf.initProject(bugWs, { topic: 'ml-reg', force: false });
+
+    // ── Bug 1: extractIdeaField 支持多行缩进/零缩进编号、子项目列表、加粗冒号与裸字段，且不吞空字段 ──
+    const multiPoolBody = [
+      '### idea_01 多行缩进编号与多行数值字段',
+      '- 假设：',
+      '  在长链视觉推理中对首末段不一致样本施加残差门控，可定向抑制验证段改错并放大有效梯度。',
+      '- 做法：',
+      '  1. 冻结视觉编码器与采样温度，保持全部基线超参不变；',
+      '  2. 在优势计算层定位首末段判定分歧样本并施加残差权重；',
+      '  - 模块修改：仅改 `advantage.py::compute_gate`；',
+      '  - 损失项：新增单侧 KL 护栏权重 0.02。',
+      '- 最小证伪实验：',
+      '  单卡 A100 跑 40 步先导对比并统计同题 fix/break 净增益。',
+      '- 预测：在多指标上预期增益如下：',
+      '  - MathVista 验证集准确率 +1.80pp',
+      '  - 格式合规率波动 <= 0.5pp',
+      '- 主读数：',
+      '  acc +1.80pp（MathVista 主指标）',
+      '- 判据：',
+      '  2σ=0.60pp',
+      '- 若失败说明什么：若配对增益落入噪声带，则分歧样本并非可学习纠错信号。',
+      '',
+      '### idea_02 零缩进编号做法与加粗冒号内嵌',
+      '- **假设：** 对低熵首答样本施加非对称 KL 约束可显著降低验证段逆向改错率。',
+      '- **做法：**',
+      '1. 按首段 token 熵中位数将样本分为高低熵两桶；',
+      '2. 仅对低熵桶验证段施加单侧 KL 惩罚，其余设置与基线逐项一致；',
+      '3. 记录每步 break 计数与合规率曲线。',
+      '- 最小证伪实验：40 步对照微训练并做配对检验。',
+      '- 预测：验证集准确率 +1.50pp，break 下降 25%。',
+      '- 主读数：',
+      '  - acc +1.50pp',
+      '- 判据：2σ=0.60pp',
+      '- 若失败说明什么：若 break 不降则说明改错与首答低熵无关。',
+      '',
+      '### idea_03 真正空白做法必须被拒（不得吞下一字段）',
+      '- 假设：即使提供完整背景描述，空白做法字段也绝对不允许被误当作合格工单放行进入盲审。',
+      '- 做法：',
+      '- 最小证伪实验：单卡前向 1 小时验证分布。',
+      '- 预测：验证集准确率 +1.60pp。',
+      '- 主读数：acc +1.60pp',
+      '- 判据：2σ=0.60pp',
+      '- 若失败说明什么：本条用于验证空字段拦截。',
+      '',
+      '### idea_04 空行后空做法同样必须被拒',
+      '- 假设：做法字段后紧跟空行再接下一字段时，仍必须识别为空字段并拦截拒收。',
+      '- 做法：',
+      '',
+      '- 最小证伪实验：单卡前向 1 小时验证分布。',
+      '- 预测：验证集准确率 +1.70pp。',
+      '- 主读数：acc +1.70pp',
+      '- 判据：2σ=0.60pp',
+      '- 若失败说明什么：本条用于验证空行隔离。',
+      '',
+      '### idea_05 无项目符号裸写多行做法',
+      '假设：跨层特征余弦相似度极高，周期性复用深层注意力输出可在无损精度下大幅降低计算开销。',
+      '做法：',
+      '- 奇数层跳过 temporal attention 投影，直接复用前一层缓存输出；',
+      '- 保持优化器、学习率与数据顺序全部与基线一致。',
+      '最小证伪实验：单次前向测相邻层特征相似度分布，约 30 分钟。',
+      '预测：注意力分支 FLOPs -35%，主指标波动 <= 0.3pp。',
+      '主读数：cost 注意力分支 FLOPs -35%',
+      '判据：同配置重跑计数重复性 2σ=0.5%',
+      '若失败说明什么：若相邻层余弦相似度中位数 < 0.85 则冗余假设不成立。',
+    ].join('\n');
+
+    const rawMultiPath = path.join(bugWs, 'ideas', 'ml-reg', 'raw-multi.md');
+    fs.writeFileSync(
+      rawMultiPath,
+      wf.serializeIdeaPool({
+        role: 'diverger',
+        model: 'claude-sonnet-4-5',
+        topic: 'ml-reg',
+        baseline: 'none',
+        bsha: 'none',
+        body: multiPoolBody,
+      }),
+      'utf8',
+    );
+    const brRes = wf.makeBriefs(bugWs, rawMultiPath, { topic: 'ml-reg' });
+    assert.equal(brRes.ok, true, 'Bug 1：多行做法/预测/主读数/判据与裸字段应拆单成功：\n' + brRes.stderr);
+    assert.deepEqual(
+      brRes.created.map((p) => path.basename(p)),
+      ['idea_01.md', 'idea_02.md', 'idea_05.md'],
+      'Bug 1：idea_01/02/05 应通过，空做法 idea_03/04 应被拒',
+    );
+    assert.deepEqual(brRes.rejected.map((r) => r.id), ['idea_03', 'idea_04']);
+    assert.ok(brRes.rejected.every((r) => r.reason.includes('缺必填段 做法')), JSON.stringify(brRes.rejected));
+
+    // 顺带验证 extractBriefOneLiner 正确提取 **标题** 与多行 **假设**
+    const sumOneLiner = val.summarizeTopic(bugWs, { topic: 'ml-reg', writeFile: false });
+    const item01 = sumOneLiner.items.find((x) => x.rawId === 'idea_01');
+    assert.ok(
+      item01 && item01.oneLiner.includes('多行缩进编号与多行数值字段') && item01.oneLiner.includes('残差门控'),
+      'Bug 1：extractBriefOneLiner 应同时识别 **标题** 与多行假设：' + (item01 && item01.oneLiner),
+    );
+
+    // ── Bug 4: 模板移除 KEEP → go，且 checkContractFile 严格核验 §0 关联工单与裁决 ──
+    const pkgTpl = fs.readFileSync(path.join(SRC, 'examples', 'templates', 'TEMPLATE.CONTRACT.md'), 'utf8');
+    assert.ok(pkgTpl.includes('(`go`)') && !pkgTpl.includes('(`KEEP`)'), 'Bug 4A：包内 TEMPLATE.CONTRACT.md 应使用 (`go`) 而非 (`KEEP`)');
+    const rootTplPath = path.resolve(SRC, '..', '..', 'contract', 'TEMPLATE.md');
+    if (fs.existsSync(rootTplPath)) {
+      const rootTpl = fs.readFileSync(rootTplPath, 'utf8');
+      assert.ok(rootTpl.includes('(`go`)') && !rootTpl.includes('(`KEEP`)'), 'Bug 4A：仓库根 contract/TEMPLATE.md 应使用 (`go`) 而非 (`KEEP`)');
+    }
+
+    const mkContract = (verdictLine) => [
+      '## §0 元信息',
+      '- **exp_id**: exp_verdict_gate',
+      ...(verdictLine !== null ? [verdictLine] : []),
+      '- **baseline**: none',
+      '- **数据集与 split**: ValSet (train_10k / val_1k, N=1000)',
+      '## §1 Hypothesis',
+      '施加残差门控后验证集准确率相对基线提升 >= +1.50pp（越过 2σ = 0.60pp）。',
+      '## §2 实现锚点',
+      '- 超参: lr=1e-6, kl=0.02',
+      '- metric: ValSet Acc',
+      '- 计算预算: 1xA100 2h',
+      '- 代码对应: advantage.py::compute_gate',
+      '## §3 成功信号',
+      '- S1: ValSet 配对增益 >= +1.50pp（z >= 2.0）',
+      '## §4 失败信号',
+      '- F1: 格式合规率跌破 <= 70.0% 或长度膨胀 >= 25%',
+      '## §5 必做消融',
+      '| ablation | 预期看到什么 | 若看到相反结果说明什么 |',
+      '|---|---|---|',
+      '| A1: 去掉门控 | 增益回落至噪声带内 | 说明收益来自训练步数而非门控 |',
+      '## §6 防事后合理化条款',
+      '开跑前锁定，不动成功线。',
+      '',
+    ].join('\n');
+
+    const writeCon = (fname, verdictLine) => {
+      const p = path.join(bugWs, 'contract', fname);
+      fs.writeFileSync(p, mkContract(verdictLine), 'utf8');
+      return p;
+    };
+
+    // (4.1) 缺行 & 占位符 & 缺文件
+    assert.equal(wf.checkContractFile(writeCon('c_miss_row.v1.md', null), { rootDir: bugWs }).rc, 1, 'Bug 4B：缺 关联工单与裁决 行必须退 1');
+    assert.equal(
+      wf.checkContractFile(writeCon('c_tpl_ph.v1.md', '- **关联工单与裁决**: `ideas/<topic>/briefs/<idea_id>.md` / `ideas/<topic>/verdict-<idea_id>.md` (`go`)'), { rootDir: bugWs }).rc,
+      1,
+      'Bug 4B：残留 <topic>/<idea_id> 占位符必须退 1',
+    );
+    assert.equal(
+      wf.checkContractFile(writeCon('c_no_file.v1.md', '- **关联工单与裁决**: `ideas/ml-reg/briefs/idea_01.md` / `ideas/ml-reg/verdict-idea_01.md` (`go`)'), { rootDir: bugWs }).rc,
+      1,
+      'Bug 4B：verdict-idea_01.md 不存在时必须退 1',
+    );
+    assert.equal(
+      wf.checkContractFile(writeCon('c_escape.v1.md', '- **关联工单与裁决**: `../outside/verdict-idea_01.md` (`go`)'), { rootDir: bugWs }).rc,
+      1,
+      'Bug 4B：越出仓外的裁决路径必须退 1',
+    );
+
+    // (4.2) kill / revise / 模板未填 / brief_sha 漂移均须拦截
+    const v01Path = path.join(bugWs, 'ideas', 'ml-reg', 'verdict-idea_01.md');
+    const cLinked = writeCon('c_linked.v1.md', '- **关联工单与裁决**: `ideas/ml-reg/briefs/idea_01.md` / `ideas/ml-reg/verdict-idea_01.md` (`go`)');
+
+    fs.writeFileSync(v01Path, '# 裁决\n- 决定: kill\n', 'utf8');
+    assert.equal(wf.checkContractFile(cLinked, { rootDir: bugWs }).rc, 1, 'Bug 4B：决定为 kill 时禁止冻结契约');
+
+    fs.writeFileSync(v01Path, '# 裁决\n- 决定: revise\n', 'utf8');
+    assert.equal(wf.checkContractFile(cLinked, { rootDir: bugWs }).rc, 1, 'Bug 4B：决定为 revise 时禁止冻结契约');
+
+    fs.writeFileSync(v01Path, '# 裁决\n- 决定: go | revise | kill\n', 'utf8');
+    assert.equal(wf.checkContractFile(cLinked, { rootDir: bugWs }).rc, 1, 'Bug 4B：决定栏未填（模板态）时禁止冻结契约');
+
+    fs.writeFileSync(v01Path, '# 裁决\n- brief_sha: 000000000000\n- 决定: go\n', 'utf8');
+    assert.equal(wf.checkContractFile(cLinked, { rootDir: bugWs }).rc, 1, 'Bug 4B：brief_sha 与当前工单漂移时必须退 1');
+
+    // (4.3) 显式 none / 无 豁免 + 真实 go（含匹配 brief_sha 与无 brief 引用）+ 历史 keep 放行
+    assert.equal(wf.checkContractFile(writeCon('c_none.v1.md', '- **关联工单与裁决**: none'), { rootDir: bugWs }).rc, 0, 'Bug 4B：显式 none 应放行');
+    assert.equal(wf.checkContractFile(writeCon('c_wu.v1.md', '- **关联工单与裁决**: 无（独立探索）'), { rootDir: bugWs }).rc, 0, 'Bug 4B：显式 无 应放行');
+
+    const b01Sha = crypto.createHash('sha256')
+      .update(fs.readFileSync(path.join(bugWs, 'ideas', 'ml-reg', 'briefs', 'idea_01.md'), 'utf8').replace(/\r\n/g, '\n'), 'utf8')
+      .digest('hex')
+      .slice(0, 12);
+    fs.writeFileSync(v01Path, '# 裁决\n- brief_sha: ' + b01Sha + '\n- 决定: go\n', 'utf8');
+    const cGoRes = wf.checkContractFile(cLinked, { rootDir: bugWs });
+    assert.equal(cGoRes.rc, 0, 'Bug 4B：有效 go 裁决且 brief_sha 匹配应退 0：\n' + cGoRes.stderr);
+
+    const cVerdictOnly = writeCon('c_verdict_only.v1.md', '- **关联工单与裁决**: `ideas/ml-reg/verdict-idea_01.md` (`go`)');
+    assert.equal(wf.checkContractFile(cVerdictOnly, { rootDir: bugWs }).rc, 0, 'Bug 4B：仅引用 verdict 路径且无 brief 路径时不误判 briefMissing');
+
+    fs.writeFileSync(v01Path, '# 裁决\n- 决定: keep\n', 'utf8');
+    assert.equal(wf.checkContractFile(cLinked, { rootDir: bugWs }).rc, 0, 'Bug 4B：历史兼容枚举 keep 应放行');
+
+    // ── Bug 5: _summary.md 整票边界截断 & escapeMdCell 不截断加粗/反引号/转义管道符 ──
+    const sumCardsDir = path.join(bugWs, 'ideas', 'ml-reg', 'cards');
+    fs.mkdirSync(sumCardsDir, { recursive: true });
+    const longVotes = [
+      { seat: 'codex', model: 'gpt-5.3-codex-from-config', verdict: 'go' },
+      { seat: 'claude', model: 'claude-sonnet-4-5-20250929', verdict: 'revise' },
+      { seat: 'dsh', model: 'dsh-opendesign-go/deepseek-v4.1-flash', verdict: 'go' },
+      { seat: 'manual1', model: 'gemini-4-carbon-high', verdict: 'go' },
+    ];
+    for (const lv of longVotes) {
+      fs.writeFileSync(
+        path.join(sumCardsDir, 'idea_01.' + lv.seat + '.md'),
+        [
+          '<!-- meta backend=' + lv.seat + ' model=' + lv.model + ' sha=' + b01Sha + ' -->',
+          '```yaml',
+          'idea_id: idea_01',
+          'novelty:       {score: 4, reason: "机制清晰且与 **基线** 差异明确，包含 `compute_gate` 与 A | B 对照"}',
+          'feasibility:   {score: 4, reason: "实现路径完整可执行"}',
+          'baseline_fit:  {score: 4, reason: "贴合评测口径"}',
+          'impl_cost:     {score: 4, reason: "改造成本可控"}',
+          'expected_gain: {score: 4, reason: "显著跨过两倍标准误"}',
+          'verdict: ' + lv.verdict,
+          'kill_reason: null',
+          'confidence: 0.85',
+          'missing_info: []',
+          '```',
+        ].join('\n') + '\n',
+        'utf8',
+      );
+    }
+    fs.writeFileSync(
+      path.join(sumCardsDir, 'idea_01.manifest'),
+      '<!-- manifest schema=2 idea=idea_01 sha=' + b01Sha + ' status=OK -->\nvotes: ' + longVotes.map((x) => x.seat).join(' ') + '\n',
+      'utf8',
+    );
+    const sumLong = val.summarizeTopic(bugWs, { topic: 'ml-reg', writeFile: true });
+    assert.equal(sumLong.ok, true);
+    const row01 = sumLong.markdown.split('\n').find((l) => l.includes('| `idea_01` |')) || '';
+    assert.ok(row01.length > 0, 'Bug 5：应生成 idea_01 汇总表格行');
+    const col6 = row01.split(/(?<!\\)\|/)[6] || '';
+    assert.equal((col6.match(/\*\*/g) || []).length % 2, 0, 'Bug 5：列 6 的 ** 必须成对闭合：' + col6);
+    assert.ok(!/\*\*[^*]+\*…/.test(col6) && !/\*\*[a-z]+…/i.test(col6), 'Bug 5：列 6 严禁出现残缺加粗截断：' + col6);
+    assert.ok(col6.includes('manual1(gemini-4-carbon-high)→**go**[20/25]'), 'Bug 5：4 票长模型名应全部完整展示不被 130 字符腰斩：' + col6);
+
+    // 10 票超长场景：严格按整票边界截断并附 `; …(+K票)`
+    const manySeats = [];
+    for (let k = 1; k <= 10; k += 1) {
+      const seatName = 'seat' + k;
+      manySeats.push(seatName);
+      const b02Sha = crypto.createHash('sha256')
+        .update(fs.readFileSync(path.join(bugWs, 'ideas', 'ml-reg', 'briefs', 'idea_02.md'), 'utf8').replace(/\r\n/g, '\n'), 'utf8')
+        .digest('hex')
+        .slice(0, 12);
+      fs.writeFileSync(
+        path.join(sumCardsDir, 'idea_02.' + seatName + '.md'),
+        [
+          '<!-- meta backend=' + seatName + ' model=provider-long-name/super-extended-model-v' + k + ' sha=' + b02Sha + ' -->',
+          '```yaml',
+          'idea_id: idea_02',
+          'novelty:       {score: 4, reason: "创新度充分"}',
+          'feasibility:   {score: 4, reason: "实现可行"}',
+          'baseline_fit:  {score: 4, reason: "贴合基线"}',
+          'impl_cost:     {score: 4, reason: "开销合理"}',
+          'expected_gain: {score: 4, reason: "收益显著"}',
+          'verdict: revise',
+          'kill_reason: null',
+          'confidence: 0.8',
+          'missing_info: []',
+          '```',
+        ].join('\n') + '\n',
+        'utf8',
+      );
+      if (k === 10) {
+        fs.writeFileSync(
+          path.join(sumCardsDir, 'idea_02.manifest'),
+          '<!-- manifest schema=2 idea=idea_02 sha=' + b02Sha + ' status=OK -->\nvotes: ' + manySeats.join(' ') + '\n',
+          'utf8',
+        );
+      }
+    }
+    const sumMany = val.summarizeTopic(bugWs, { topic: 'ml-reg', writeFile: false });
+    const row02 = sumMany.markdown.split('\n').find((l) => l.includes('| `idea_02` |')) || '';
+    const col6Many = row02.split(/(?<!\\)\|/)[6] || '';
+    assert.equal((col6Many.match(/\*\*/g) || []).length % 2, 0, 'Bug 5：10 票整票截断后 ** 必须仍成对闭合：' + col6Many);
+    assert.match(col6Many, /; …\(\+\d+票\)/, 'Bug 5：超宽多票应按整票边界截断并注明省略票数：' + col6Many);
+
+    // 直接单测 escapeMdCell 边界（腰斩 **go** / **revise** / 反引号 / 管道符）
+    const cutBoldHalf = val.escapeMdCell('manual1(gemini)→**go**[20/25]', 22); // cuts at `...→**go*`
+    assert.equal((cutBoldHalf.match(/\*\*/g) || []).length % 2, 0, 'escapeMdCell 腰斩 **go* 必须闭合：' + cutBoldHalf);
+    assert.ok(!/\*\*go\*…/.test(cutBoldHalf), cutBoldHalf);
+
+    const cutBoldMid = val.escapeMdCell('manual1(gemini)→**revise**[20/25]', 22); // cuts at `...→**rev`
+    assert.equal((cutBoldMid.match(/\*\*/g) || []).length % 2, 0, 'escapeMdCell 腰斩 **rev 必须闭合：' + cutBoldMid);
+
+    const cutTick = val.escapeMdCell('检查 `compute_residual_gate` 函数行为', 14);
+    assert.equal((cutTick.match(/`/g) || []).length % 2, 0, 'escapeMdCell 腰斩反引号必须闭合：' + cutTick);
+
+    const cutPipe = val.escapeMdCell('alpha | beta | gamma', 8);
+    assert.ok(!/\\…$/.test(cutPipe), 'escapeMdCell 截断在管道符附近不得残留裸反斜杠：' + cutPipe);
+
+    // 复审回归 1：截断落于空白处时，闭合 `**` 前不得保留尾随空白（CommonMark right-flanking）
+    const cutBoldTrailingSpace = val.escapeMdCell('prefix **very long bold phrase that gets cut**', 25);
+    assert.equal(cutBoldTrailingSpace, 'prefix **very long bold**…', 'escapeMdCell 闭合 ** 前须剥除尾随空白：' + cutBoldTrailingSpace);
+    const cutBoldEmptyOpen = val.escapeMdCell('prefix **   longword**', 11);
+    assert.equal(cutBoldEmptyOpen, 'prefix…', 'escapeMdCell 仅剩悬空开 ** 加空白时应剥除而非输出 ****：' + cutBoldEmptyOpen);
+
+    // 复审回归 2：加粗内嵌反引号同时被腰斩时先闭合反引号再闭合加粗，且忽略代码跨度内的 **
+    const cutBoldWithCode = val.escapeMdCell('prefix **bold with `code_identifier` inside**', 27);
+    assert.equal(cutBoldWithCode, 'prefix **bold with `code_i`**…', 'escapeMdCell 应先闭合 ` 再闭合 **：' + cutBoldWithCode);
+    const cutCodeWithStars = val.escapeMdCell('prefix `code **inside_identifier` tail', 23);
+    assert.equal(cutCodeWithStars, 'prefix `code **inside_`…', 'escapeMdCell 忽略代码跨度内 ** 不得在外部追加多余 **：' + cutCodeWithStars);
+  });
+
+  await ta('S15 [Codex 复审核心修复回归] P1-1 跨课题/跨ID裁决与仅verdict漂移 / P1-2 HTML注释 / P1-3 前驱盘面哈希 / P1-10 wx回退校验 / P2-2 cost主读数 / P2-3 空契约节', async () => {
+    const fl = await import('../lib/file-lock.mjs');
+    const cWs = mkTmp('codex-core-fixes');
+    assert.equal(runCli(cWs, ['init', '--topic', 'topic-a']).rc, 0);
+    fs.mkdirSync(path.join(cWs, 'ideas', 'topic-b', 'briefs'), { recursive: true });
+
+    const mkValidContract = (verdictLine, extraBody = '') => [
+      '## §0 元信息',
+      '- **exp_id**: exp_core_fix',
+      '- **关联工单与裁决**: ' + verdictLine,
+      '- **baseline**: none',
+      '- **数据集与 split**: ValSet (train_10k / val_1k, N=1000)',
+      '## §1 Hypothesis',
+      '施加残差门控后验证集准确率相对基线提升 >= +1.50pp（越过 2σ = 0.60pp）。',
+      '## §2 实现锚点',
+      '- 超参: lr=1e-6, kl=0.02',
+      '- metric: ValSet Acc',
+      '- 计算预算: 1xA100 2h',
+      '- 代码对应: advantage.py::compute_gate',
+      '## §3 成功信号',
+      '- S1: ValSet 配对增益 >= +1.50pp（z >= 2.0）',
+      '## §4 失败信号',
+      '- F1: 格式合规率跌破 <= 70.0% 或长度膨胀 >= 25%',
+      '## §5 必做消融',
+      '| ablation | 预期看到什么 | 若看到相反结果说明什么 |',
+      '|---|---|---|',
+      '| A1: 去掉门控 | 增益回落至噪声带内 | 说明收益来自训练步数而非门控 |',
+      '## §6 防事后合理化条款',
+      '开跑前锁定，不动成功线。' + (extraBody ? '\n' + extraBody : ''),
+      '',
+    ].join('\n');
+
+    // 1) P1-1：跨课题/跨ID裁决拦截 + 仅引用 verdict 时自动核验同目录兄弟 brief 的 brief_sha
+    const briefA1 = path.join(cWs, 'ideas', 'topic-a', 'briefs', 'idea_01.md');
+    const briefA2 = path.join(cWs, 'ideas', 'topic-a', 'briefs', 'idea_02.md');
+    const briefA1Text = '<!-- meta role=brief idea=idea_01 anchor=none -->\n### Idea\ntopic-a idea_01\n';
+    const briefA1Sha = crypto.createHash('sha256').update(briefA1Text, 'utf8').digest('hex').slice(0, 12);
+    fs.writeFileSync(briefA1, briefA1Text, 'utf8');
+    fs.writeFileSync(briefA2, '<!-- meta role=brief idea=idea_02 anchor=none -->\n### Idea\ntopic-a idea_02\n', 'utf8');
+    // 手写无 brief_sha 的历史 go 裁决
+    fs.writeFileSync(path.join(cWs, 'ideas', 'topic-a', 'verdict-idea_01.md'), '# 裁决\n决定: go\n', 'utf8');
+    fs.writeFileSync(path.join(cWs, 'ideas', 'topic-b', 'verdict-idea_01.md'), '# 裁决\n决定: go\n', 'utf8');
+
+    const cCrossTopic = path.join(cWs, 'contract', 'p1_1_cross_topic.v1.md');
+    fs.writeFileSync(cCrossTopic, mkValidContract('`ideas/topic-a/briefs/idea_01.md` / `ideas/topic-b/verdict-idea_01.md` (`go`)'), 'utf8');
+    const rCrossTopic = wf.checkContractFile(cCrossTopic, { rootDir: cWs });
+    assert.equal(rCrossTopic.rc, 1, 'P1-1：跨课题借用另一个课题的 verdict 必须拦截退 1');
+    assert.ok(rCrossTopic.stderr.includes('不属同一课题目录或工单编号不匹配'), rCrossTopic.stderr);
+
+    const cCrossId = path.join(cWs, 'contract', 'p1_1_cross_id.v1.md');
+    fs.writeFileSync(cCrossId, mkValidContract('`ideas/topic-a/briefs/idea_02.md` / `ideas/topic-a/verdict-idea_01.md` (`go`)'), 'utf8');
+    const rCrossId = wf.checkContractFile(cCrossId, { rootDir: cWs });
+    assert.equal(rCrossId.rc, 1, 'P1-1：同课题跨方案借用其他 idea 的 verdict 必须拦截退 1');
+
+    // 手写无 brief_sha 且同课题同 ID 配对正常放行；Windows 下同文件大小写差异不误拒
+    const cLegacyOk = path.join(cWs, 'contract', 'p1_1_legacy_ok.v1.md');
+    fs.writeFileSync(cLegacyOk, mkValidContract('`ideas/topic-a/briefs/idea_01.md` / `ideas/topic-a/verdict-idea_01.md` (`go`)'), 'utf8');
+    assert.equal(wf.checkContractFile(cLegacyOk, { rootDir: cWs }).rc, 0, 'P1-1：手写无 brief_sha 且同课题同 ID 的裁决应继续放行');
+    if (process.platform === 'win32') {
+      const cWinCase = path.join(cWs, 'contract', 'p1_1_win_case.v1.md');
+      fs.writeFileSync(cWinCase, mkValidContract('`ideas/topic-a/briefs/IDEA_01.md` / `ideas/topic-a/verdict-idea_01.md` (`go`)'), 'utf8');
+      assert.equal(wf.checkContractFile(cWinCase, { rootDir: cWs }).rc, 0, 'P1-1：Windows 上同一 NTFS 工单的大小写引用差异不应误判为跨方案');
+    }
+
+    // 仅引用 verdict 路径时，若存在同目录兄弟 brief 且 verdict 内 brief_sha 已漂移必须拦截
+    fs.writeFileSync(
+      path.join(cWs, 'ideas', 'topic-a', 'verdict-idea_01.md'),
+      '# 裁决\n决定: go\nbrief_sha: 000000000000\n',
+      'utf8',
+    );
+    const cVerdictOnlyStale = path.join(cWs, 'contract', 'p1_1_vonly_stale.v1.md');
+    fs.writeFileSync(cVerdictOnlyStale, mkValidContract('`ideas/topic-a/verdict-idea_01.md` (`go`)'), 'utf8');
+    const rVOnlyStale = wf.checkContractFile(cVerdictOnlyStale, { rootDir: cWs });
+    assert.equal(rVOnlyStale.rc, 1, 'P1-1：仅引用 verdict 路径且兄弟 brief 已变导致 brief_sha 漂移时必须拦截退 1');
+
+    // 更新为匹配 brief_sha 后仅引用 verdict 路径通过；无兄弟 brief 的独立 verdict 也不误判 briefMissing
+    fs.writeFileSync(
+      path.join(cWs, 'ideas', 'topic-a', 'verdict-idea_01.md'),
+      '# 裁决\n决定: go\nbrief_sha: ' + briefA1Sha + '\n',
+      'utf8',
+    );
+    assert.equal(wf.checkContractFile(cVerdictOnlyStale, { rootDir: cWs }).rc, 0, 'P1-1：兄弟 brief_sha 匹配时仅引用 verdict 应退 0');
+    fs.writeFileSync(path.join(cWs, 'ideas', 'topic-a', 'verdict-standalone_99.md'), '# 裁决\n决定: go\n', 'utf8');
+    const cStandaloneV = path.join(cWs, 'contract', 'p1_1_standalone_v.v1.md');
+    fs.writeFileSync(cStandaloneV, mkValidContract('`ideas/topic-a/verdict-standalone_99.md` (`go`)'), 'utf8');
+    assert.equal(wf.checkContractFile(cStandaloneV, { rootDir: cWs }).rc, 0, 'P1-1：无兄弟 brief 的独立 verdict 路径不应误判 briefMissing');
+
+    // 2) P1-2：parseVerdictText 忽略单行/多行/未闭合 HTML 注释，同时保护行内代码与引用行
+    assert.equal(val.parseVerdictText('# 草稿\n<!--\nDecision: go\n-->\n').decision, null, 'P1-2：多行 HTML 注释内的 Decision: go 不得当成有效裁决');
+    assert.equal(val.parseVerdictText('<!-- 决定: go -->\n').decision, null, 'P1-2：单行 HTML 注释内的 决定: go 不得当成有效裁决');
+    assert.equal(val.parseVerdictText('<!-- 未闭合草稿\nDecision: go\n').decision, null, 'P1-2：未闭合 HTML 注释后的 Decision: go 不得当成有效裁决');
+    assert.equal(
+      val.parseVerdictText('<!-- 曾考虑：\n## 终裁\nDecision: go\n-->\n## 决定\n决定: kill\n').decision,
+      'kill',
+      'P1-2：HTML 注释内的 ## 终裁 绝不得覆盖真实 ## 决定',
+    );
+    assert.equal(
+      val.parseVerdictText('决定: go <!-- 旧草稿: kill -->\n').decision,
+      'go',
+      'P1-2：同行尾部注释不得破坏有效决定解析',
+    );
+    assert.equal(
+      val.parseVerdictText('备注：请勿残留 `<!--` 注释符\n> 引用提及 <!-- 片段\n## 决定\n决定: go\n').decision,
+      'go',
+      'P1-2：行内代码跨度与引用行中的 `<!--` 不得吞掉后续真实决定',
+    );
+    const commentBadSha = val.parseVerdictText(
+      '<!-- 示例：\nbrief_sha: <todo>\n决定: kill\n-->\n决定: go\nbrief_sha: ' + briefA1Sha + '\n',
+      { expectedBriefSha: briefA1Sha },
+    );
+    assert.equal(commentBadSha.decision, 'go', 'P1-2：注释内占位 brief_sha 与示例决定不得污染真实裁决');
+    assert.equal(commentBadSha.corruptSha, false);
+    assert.equal(
+      val.parseVerdictText('```md <!-- note\n决定: kill\n```\n决定: go\n').decision,
+      'go',
+      'P1-2：代码块围栏信息串中的 `<!--` 绝不得把注释状态泄露到围栏外部吞掉真实决定',
+    );
+    assert.equal(
+      val.parseVerdictText('<!-- prefix --> ```md <!-- note\n决定: kill\n```\n决定: go\n').decision,
+      'go',
+      'P1-2：内联注释后紧跟围栏信息串中的 `<!--` 亦不得泄露注释状态',
+    );
+
+    // 3) P1-3：保留 --re-record --reason，同时校验 .v2 → .v1 前驱磁盘存在性与 sha12
+    const chainV1 = path.join(cWs, 'contract', 'exp_chain.v1.md');
+    const chainV2 = path.join(cWs, 'contract', 'exp_chain.v2.md');
+    const chainV3 = path.join(cWs, 'contract', 'exp_chain.v3.md');
+    fs.writeFileSync(chainV1, mkValidContract('none', 'v1 原文'), 'utf8');
+    fs.writeFileSync(chainV2, mkValidContract('none', 'v2 迭代'), 'utf8');
+    fs.writeFileSync(chainV3, mkValidContract('none', 'v3 迭代'), 'utf8');
+
+    const rChV1 = wf.checkContractFile(chainV1, { rootDir: cWs, record: true });
+    assert.equal(rChV1.rc, 0, 'P1-3：v1 首次冻结应成功：' + rChV1.stderr);
+    // 验证 --re-record --reason 仍作为留痕逃生口可用，且保留旧指纹
+    fs.writeFileSync(chainV1, mkValidContract('none', 'v1 开跑前修 typo'), 'utf8');
+    const rReRec = wf.checkContractFile(chainV1, { rootDir: cWs, reRecord: true, reason: '开跑前修正文字 typo' });
+    assert.equal(rReRec.rc, 0, 'P1-3：显式 --re-record --reason 必须保持可用：' + rReRec.stderr);
+    const clContent = fs.readFileSync(path.join(cWs, 'contract', 'CHANGELOG.md'), 'utf8');
+    assert.ok(clContent.includes(rChV1.sha12) && clContent.includes(rReRec.sha12), 'P1-3：重录应保留旧 sha12 并追加新 sha12');
+
+    // v1 盘面完好时 v2 可正常冻结
+    assert.equal(wf.checkContractFile(chainV2, { rootDir: cWs, record: true, reason: '增加消融' }).rc, 0, 'P1-3：v1 盘面一致时 v2 应正常冻结');
+
+    // 原地篡改 v1 后，v2 只读校验与 v3 冻结均必须拦截
+    const v1GoodCopy = fs.readFileSync(chainV1, 'utf8');
+    fs.writeFileSync(chainV1, v1GoodCopy + '\n事后偷改 v1\n', 'utf8');
+    const rV2TamperedV1 = wf.checkContractFile(chainV2, { rootDir: cWs });
+    assert.equal(rV2TamperedV1.rc, 1, 'P1-3：前驱 v1 被事后篡改时 v2 校验必须拦截退 1');
+    assert.ok(rV2TamperedV1.stderr.includes('在冻结后被改动'), rV2TamperedV1.stderr);
+    const rV3TamperedV1 = wf.checkContractFile(chainV3, { rootDir: cWs, record: true, reason: '尝试继续推进' });
+    assert.equal(rV3TamperedV1.rc, 1, 'P1-3：前驱 v1 被篡改时 v3 冻结必须拦截退 1');
+
+    // 删除 v1 后，v2 校验必须拦截
+    fs.unlinkSync(chainV1);
+    const rV2DeletedV1 = wf.checkContractFile(chainV2, { rootDir: cWs });
+    assert.equal(rV2DeletedV1.rc, 1, 'P1-3：前驱 v1 从磁盘删除时 v2 校验必须拦截退 1');
+    assert.ok(rV2DeletedV1.stderr.includes('在磁盘上已缺失'), rV2DeletedV1.stderr);
+
+    // 4) P1-10：无硬链接文件系统 wx 回退路径可正常持锁，且在写入期间被并发抢占时绝不产生双持锁
+    const wxDir = mkTmp('p1-10-wx-fallback');
+    const wxLock = path.join(wxDir, 'fallback.lock');
+    const origLinkSync = fs.linkSync;
+    const origCloseSync = fs.closeSync;
+    try {
+      fs.linkSync = () => {
+        const err = new Error('hardlinks unsupported');
+        err.code = 'ENOTSUP';
+        throw err;
+      };
+      const wxOk = fl.acquireExclusiveLock(wxLock);
+      assert.equal(wxOk.ok, true, 'P1-10：不支持硬链接时 wx 回退应可正常拿锁');
+      assert.equal(fl.releaseExclusiveLock(wxLock, wxOk.nonce), true);
+      assert.equal(fs.existsSync(wxLock), false);
+
+      // 模拟 wx 初始化关闭后锁文件已被并发抢占为另一活持有者
+      let hijacked = false;
+      const otherPayload = JSON.stringify({ pid: process.pid, at: Date.now(), nonce: 'winner-other-holder' }) + '\n';
+      fs.closeSync = (fd) => {
+        origCloseSync(fd);
+        if (!hijacked && fs.existsSync(wxLock)) {
+          hijacked = true;
+          fs.writeFileSync(wxLock, otherPayload, 'utf8');
+        }
+      };
+      const wxRaced = fl.acquireExclusiveLock(wxLock);
+      assert.equal(hijacked, true);
+      assert.equal(wxRaced.ok, false, 'P1-10：wx 回退期间锁被其他进程替换时必须拒绝双持锁');
+      assert.equal(wxRaced.code, 'BUSY');
+      assert.equal(fs.readFileSync(wxLock, 'utf8'), otherPayload, 'P1-10：拒绝后不得破坏胜出持有者的锁内容');
+    } finally {
+      fs.closeSync = origCloseSync;
+      fs.linkSync = origLinkSync;
+    }
+
+    // 5) P2-2：cost 型主读数必须含数值，同时判据对异构成本单位保持宽松
+    const costPoolBody = [
+      '### idea_01 缺数值的 cost 主读数必须被拒',
+      '- 假设：通过精简视觉 token 路由表可大幅压缩前向推理墙钟耗时，同时保持下游答题准确率稳定。',
+      '- 做法：在视觉投影层后增加静态稀疏掩码并跳过低方差通道，保持全部训练超参与数据顺序不变。',
+      '- 最小证伪实验：单卡前向测 200 题推理延迟并与基线对比。',
+      '- 预测：单题推理耗时明显降低 -20%。',
+      '- 主读数：cost wall clock',
+      '- 判据：measure training metadata for run 2',
+      '- 若失败说明什么：说明该层不是推理瓶颈。',
+      '',
+      '### idea_02 含数值的 cost 主读数与 GB 单位判据必须放行',
+      '- 假设：采用分块 KV 缓存量化可在几乎无损推理精度的前提下明显压低峰值显存占用。',
+      '- 做法：仅对超过 512 token 的历史 KV 缓存启用分组对称量化，保持所有优化器与学习率不变。',
+      '- 最小证伪实验：单卡跑 200 题长上下文前向并记录峰值显存与准确率波动。',
+      '- 预测：峰值显存下降 -1.5GB，主指标波动 <= 0.3pp。',
+      '- 主读数：cost 峰值显存 -1.5GB',
+      '- 判据：同配置 3 次重跑显存重复性 2σ=0.2GB',
+      '- 若失败说明什么：若峰值显存降幅不足则瓶颈在激活值而非 KV 缓存。',
+    ].join('\n');
+    const costPoolPath = path.join(cWs, 'ideas', 'topic-a', 'raw-cost.md');
+    fs.writeFileSync(
+      costPoolPath,
+      wf.serializeIdeaPool({ role: 'diverger', model: 'mock-m', topic: 'topic-a', baseline: 'none', bsha: 'none', body: costPoolBody }),
+      'utf8',
+    );
+    const costRes = wf.makeBriefs(cWs, costPoolPath, { topic: 'topic-a', force: true });
+    assert.equal(costRes.ok, true, 'P2-2：合格的 cost 工单应拆单成功：\n' + costRes.stderr);
+    assert.deepEqual(costRes.created.map((p) => path.basename(p)), ['idea_02.md'], 'P2-2：仅 idea_02 应通过，缺数值主读数的 idea_01 必须被拒');
+    assert.deepEqual(costRes.rejected.map((r) => r.id), ['idea_01']);
+    assert.ok(costRes.rejected[0].reason.includes('主读数'), costRes.rejected[0].reason);
+
+    // 6) P2-3：空 §0 / 空 §2 契约节返回结构化 rc=1 诊断而非未捕获 TypeError
+    const emptySec0Path = path.join(cWs, 'contract', 'empty_sec0.v1.md');
+    fs.writeFileSync(emptySec0Path, [
+      '## §0 元信息',
+      '## §1 Hypothesis',
+      '主指标提升 >= +1.50pp。',
+      '## §2 实现锚点',
+      '- 超参: lr=1e-6',
+      '- metric: Acc',
+      '- 计算预算: 1h',
+      '- 代码对应: train.py',
+      '## §3 成功信号',
+      '- S1: Acc >= +1.50pp',
+      '## §4 失败信号',
+      '- F1: 长度膨胀 >= 25%',
+      '## §5 必做消融',
+      '| ablation | 预期 | 相反说明 |',
+      '|---|---|---|',
+      '| A1 | 回落 | 无效 |',
+      '## §6 防事后合理化条款',
+      '锁定。',
+      '',
+    ].join('\n'), 'utf8');
+    const rEmpty0 = wf.checkContractFile(emptySec0Path, { rootDir: cWs });
+    assert.equal(rEmpty0.ok, false, 'P2-3：空 §0 应返回结构化不合格而非抛 TypeError');
+    assert.equal(rEmpty0.rc, 1);
+    assert.ok(rEmpty0.problems.some((p) => p.includes('§0 缺 exp_id 行')), JSON.stringify(rEmpty0.problems));
+
+    const emptySec2Path = path.join(cWs, 'contract', 'empty_sec2.v1.md');
+    fs.writeFileSync(emptySec2Path, [
+      '## §0 元信息',
+      '- exp_id: exp_empty_s2',
+      '- 关联工单与裁决: none',
+      '- baseline: none',
+      '- 数据集与 split: ValSet (N=100)',
+      '## §1 Hypothesis',
+      '主指标提升 >= +1.50pp。',
+      '## §2 实现锚点',
+      '## §3 成功信号',
+      '- S1: Acc >= +1.50pp',
+      '## §4 失败信号',
+      '- F1: 长度膨胀 >= 25%',
+      '## §5 必做消融',
+      '| ablation | 预期 | 相反说明 |',
+      '|---|---|---|',
+      '| A1 | 回落 | 无效 |',
+      '## §6 防事后合理化条款',
+      '锁定。',
+      '',
+    ].join('\n'), 'utf8');
+    const rEmpty2 = wf.checkContractFile(emptySec2Path, { rootDir: cWs });
+    assert.equal(rEmpty2.ok, false, 'P2-3：空 §2 应返回结构化不合格而非抛 TypeError');
+    assert.equal(rEmpty2.rc, 1);
+    assert.ok(rEmpty2.problems.some((p) => p.includes('§2 的『超参』没有填值')), JSON.stringify(rEmpty2.problems));
+  });
+
+  await ta('S16 [Round-2 Codex 复审全量回归] P1-1/P1-3/P1-4/P1-6/P1-7/P2-1/P2-2/P2-3/P2-7/P2-8/P2-9/P2-10', async () => {
+    const fl = await import('../lib/file-lock.mjs');
+    const atomicFs = await import('../lib/atomic-fs.mjs');
+    const sfMod = await import('../lib/settings-file.mjs');
+    const r2Ws = mkTmp('r2-codex-core');
+    assert.equal(runCli(r2Ws, ['init', '--topic', 'r2t']).rc, 0);
+
+    // 1) P1-1: briefs --force 的 .superseded/ 符号链接/联接越界必须 fail-closed (rc=2)
+    const outsideSupDir = mkTmp('r2-outside-sup');
+    const r2BriefsDir = path.join(r2Ws, 'ideas', 'r2t', 'briefs');
+    fs.mkdirSync(r2BriefsDir, { recursive: true });
+    fs.writeFileSync(path.join(r2BriefsDir, 'idea_01.md'), '<!-- meta role=brief idea=idea_01 anchor=none -->\nold brief\n', 'utf8');
+    const supLinkPath = path.join(r2BriefsDir, '.superseded');
+    let supLinked = false;
+    try {
+      fs.symlinkSync(outsideSupDir, supLinkPath, process.platform === 'win32' ? 'junction' : 'dir');
+      supLinked = true;
+    } catch { /* 无权限创建链接时跳过 */ }
+    if (supLinked) {
+      const r2PoolPath = path.join(r2Ws, 'ideas', 'r2t', 'raw-p1-1.md');
+      const r2PoolBody = [
+        '### idea_01 归档越界回归工单',
+        '- 假设：残差门控可显著提升推理一致性且不增加无效长度。',
+        '- 做法：在采样阶段增加固定门控阈值，保持其余超参不变。',
+        '- 最小证伪实验：单卡跑 200 题配对评测并记录准确率与长度。',
+        '- 预测：主指标提升 +2.0pp，长度变化 <= 5%。',
+        '- 主读数：acc +2.0pp',
+        '- 判据：2σ=0.60pp，需 >= +1.20pp',
+        '- 若失败说明什么：说明门控并未改善一致性。',
+      ].join('\n');
+      fs.writeFileSync(
+        r2PoolPath,
+        wf.serializeIdeaPool({ role: 'diverger', model: 'mock-m', topic: 'r2t', baseline: 'none', bsha: 'none', body: r2PoolBody }),
+        'utf8',
+      );
+      const rSupEsc = wf.makeBriefs(r2Ws, r2PoolPath, { topic: 'r2t', force: true });
+      assert.equal(rSupEsc.ok, false, 'P1-1：.superseded/ 指向仓外时 briefs --force 必须拦截');
+      assert.equal(rSupEsc.rc, 2, 'P1-1：越界 .superseded/ 必须退 2，实得 ' + rSupEsc.rc);
+      assert.equal(fs.readdirSync(outsideSupDir).length, 0, 'P1-1：绝不得向仓外目标目录写入归档文件');
+      fs.rmSync(supLinkPath, { recursive: true, force: true });
+    }
+
+    // 2) P1-3: readManifest + summarizeTopic + scanPendingVerdicts 校验 card_shas 与缺卡
+    const mfParseOk = val.readManifest('<!-- manifest schema=2 idea=idea_01 sha=aabbccddeeff status=OK -->\nvotes: claude codex\ncard_shas: claude=111122223333 codex=444455556666\n');
+    assert.deepEqual(mfParseOk.cardShas, { claude: '111122223333', codex: '444455556666' });
+    assert.equal(mfParseOk.cardShasInvalid, false);
+    const mfParseLegacy = val.readManifest('<!-- manifest schema=2 idea=idea_01 sha=aabbccddeeff status=OK -->\nvotes: codex\n');
+    assert.equal(mfParseLegacy.cardShas, null, 'P1-3：旧版无 card_shas 的 manifest 应返回 null 保持兼容');
+    assert.equal(mfParseLegacy.cardShasInvalid, false);
+    assert.equal(val.readManifest('<!-- manifest schema=2 idea=idea_01 sha=aabbccddeeff status=OK -->\nvotes: codex\ncard_shas: bad-token\n').cardShasInvalid, true);
+
+    const p13BriefText = '<!-- meta role=brief idea=idea_01 anchor=none -->\n### Idea\np1-3 card sha test\n';
+    const p13BriefSha = crypto.createHash('sha256').update(p13BriefText, 'utf8').digest('hex').slice(0, 12);
+    fs.writeFileSync(path.join(r2BriefsDir, 'idea_01.md'), p13BriefText, 'utf8');
+    const r2CardsDir = path.join(r2Ws, 'ideas', 'r2t', 'cards');
+    fs.mkdirSync(r2CardsDir, { recursive: true });
+    const mkP13Card = (seat, score, reason) => [
+      '<!-- meta backend=' + seat + ' model=m-' + seat + ' sha=' + p13BriefSha + ' -->',
+      '```yaml',
+      'idea_id: idea_01',
+      'novelty:       {score: ' + score + ', reason: "' + reason + '"}',
+      'feasibility:   {score: 4, reason: "实现可行"}',
+      'baseline_fit:  {score: 4, reason: "贴合基线"}',
+      'impl_cost:     {score: 4, reason: "成本可控"}',
+      'expected_gain: {score: 4, reason: "增益显著"}',
+      'verdict: go',
+      'kill_reason: null',
+      'confidence: 0.85',
+      'missing_info: []',
+      '```',
+      '',
+    ].join('\n');
+    const cardCodexV1 = mkP13Card('codex', 4, '第一轮评审结论');
+    const cardClaudeV1 = mkP13Card('claude', 5, '第一轮评审结论');
+    const shaCodexV1 = crypto.createHash('sha256').update(cardCodexV1, 'utf8').digest('hex').slice(0, 12);
+    const shaClaudeV1 = crypto.createHash('sha256').update(cardClaudeV1, 'utf8').digest('hex').slice(0, 12);
+    fs.writeFileSync(path.join(r2CardsDir, 'idea_01.codex.md'), cardCodexV1, 'utf8');
+    fs.writeFileSync(path.join(r2CardsDir, 'idea_01.claude.md'), cardClaudeV1, 'utf8');
+    fs.writeFileSync(
+      path.join(r2CardsDir, 'idea_01.manifest'),
+      '<!-- manifest schema=2 idea=idea_01 sha=' + p13BriefSha + ' status=OK -->\nvotes: claude codex\ncard_shas: claude=' + shaClaudeV1 + ' codex=' + shaCodexV1 + '\n',
+      'utf8',
+    );
+    const sumP13Ok = val.summarizeTopic(r2Ws, { topic: 'r2t', writeFile: false });
+    assert.equal(sumP13Ok.items[0].evidenceStatus, 'verified');
+    assert.equal(sumP13Ok.items[0].rank, 1);
+    assert.equal(sumP13Ok.items[0].counts.go, 2);
+
+    // 模拟重跑中途仅覆写了 codex 卡后崩溃，manifest 仍停留第一轮
+    fs.writeFileSync(path.join(r2CardsDir, 'idea_01.codex.md'), mkP13Card('codex', 5, '第二轮被覆写的新卡内容'), 'utf8');
+    const sumP13Torn = val.summarizeTopic(r2Ws, { topic: 'r2t', writeFile: false });
+    assert.equal(sumP13Torn.items[0].evidenceStatus, 'mismatch', 'P1-3：卡片内容与 manifest card_shas 不符时必须判 mismatch');
+    assert.equal(sumP13Torn.items[0].rank, null, 'P1-3：半途撕裂轮次绝不得进入 Ranking');
+    assert.equal(sumP13Torn.items[0].counts.go, 0, 'P1-3：半途撕裂轮次全部票均须排除计票');
+    assert.equal(sumP13Torn.items[0].votes.find((v) => v.seat === 'codex').excludedReason, 'card-content-sha-mismatch');
+    assert.equal(sumP13Torn.items[0].votes.find((v) => v.seat === 'claude').excludedReason, 'manifest-card-sha-mismatch');
+    const statP13Torn = val.scanPendingVerdicts(r2Ws, { topic: 'r2t' });
+    assert.ok(statP13Torn.buckets.drifted.includes('idea_01'), 'P1-3：status 亦应检出 card_shas 漂移');
+
+    // 恢复 codex 并删掉 claude 卡（manifest 列出但缺卡）
+    fs.writeFileSync(path.join(r2CardsDir, 'idea_01.codex.md'), cardCodexV1, 'utf8');
+    fs.unlinkSync(path.join(r2CardsDir, 'idea_01.claude.md'));
+    const sumP13Miss = val.summarizeTopic(r2Ws, { topic: 'r2t', writeFile: false });
+    assert.equal(sumP13Miss.items[0].evidenceStatus, 'unverifiable', 'P1-3：manifest 列出座位缺卡时必须判 unverifiable');
+    assert.equal(sumP13Miss.items[0].rank, null, 'P1-3：缺卡轮次不得进入 Ranking');
+    assert.equal(sumP13Miss.items[0].counts.go, 0);
+
+    // 3) P1-4: 声明 brief_sha 的孤儿 go 裁决必须被 checkContractFile 拦截，无 brief_sha 的独立历史裁决仍放行
+    const mkR2Con = (verdictLine) => [
+      '## §0 元信息',
+      '- **exp_id**: exp_r2_p1_4',
+      '- **关联工单与裁决**: ' + verdictLine,
+      '- **baseline**: none',
+      '- **数据集与 split**: ValSet (N=200)',
+      '## §1 Hypothesis',
+      '主指标提升 >= +1.50pp。',
+      '## §2 实现锚点',
+      '- 超参: lr=1e-6',
+      '- metric: Acc',
+      '- 计算预算: 1h',
+      '- 代码对应: train.py',
+      '## §3 成功信号',
+      '- S1: Acc >= +1.50pp',
+      '## §4 失败信号',
+      '- F1: 长度膨胀 >= 25%',
+      '## §5 必做消融',
+      '| ablation | 预期 | 相反说明 |',
+      '|---|---|---|',
+      '| A1 | 回落 | 无效 |',
+      '## §6 防事后合理化条款',
+      '锁定。',
+      '',
+    ].join('\n');
+    fs.writeFileSync(path.join(r2Ws, 'ideas', 'r2t', 'verdict-orphan_01.md'), '# 裁决\nbrief_sha: aabbccddeeff\n决定: go\n', 'utf8');
+    const conOrphanSha = path.join(r2Ws, 'contract', 'r2_orphan_sha.v1.md');
+    fs.writeFileSync(conOrphanSha, mkR2Con('`ideas/r2t/verdict-orphan_01.md` (`go`)'), 'utf8');
+    const rOrphanSha = wf.checkContractFile(conOrphanSha, { rootDir: r2Ws, record: true });
+    assert.equal(rOrphanSha.rc, 1, 'P1-4：声明 brief_sha 但兄弟 brief 缺失的孤儿裁决必须拦截退 1');
+    assert.ok(rOrphanSha.stderr.includes('brief_sha'), rOrphanSha.stderr);
+
+    fs.writeFileSync(path.join(r2Ws, 'ideas', 'r2t', 'verdict-legacy_99.md'), '# 历史裁决\n决定: go\n', 'utf8');
+    const conLegacyNoSha = path.join(r2Ws, 'contract', 'r2_legacy_nosha.v1.md');
+    fs.writeFileSync(conLegacyNoSha, mkR2Con('`ideas/r2t/verdict-legacy_99.md` (`go`)'), 'utf8');
+    assert.equal(wf.checkContractFile(conLegacyNoSha, { rootDir: r2Ws }).rc, 0, 'P1-4：无 brief_sha 的独立历史裁决仍应放行');
+
+    // 4) P1-6 & P1-9 flag: 缺失值选项不得吞掉 --dry / --no-write，且 scout 支持 --force
+    const rSwallowPool = runCli(r2Ws, ['pool', '--out', '--dry']);
+    assert.equal(rSwallowPool.rc, 1, 'P1-6：pool --out --dry 必须报缺少参数值退 1');
+    assert.ok(rSwallowPool.stderr.includes('缺少参数值'), rSwallowPool.stderr);
+    assert.equal(fs.existsSync(path.join(r2Ws, '--dry')), false, 'P1-6：绝不得创建名为 --dry 的输出文件');
+
+    const rSwallowSum = runCli(r2Ws, ['summary', '--out', '--no-write']);
+    assert.equal(rSwallowSum.rc, 1, 'P1-6：summary --out --no-write 必须报缺少参数值退 1');
+    assert.equal(fs.existsSync(path.join(r2Ws, '--no-write')), false);
+
+    const rSwallowScout = runCli(r2Ws, ['scout', 'multimodal reasoning', '2', '--out', '--dry']);
+    assert.equal(rSwallowScout.rc, 1, 'P1-6：scout --out --dry 必须报缺少参数值退 1');
+
+    const r2SeatsPath = path.join(r2Ws, 'dispatch', 'seats.json');
+    const r2SeatsObj = JSON.parse(fs.readFileSync(r2SeatsPath, 'utf8'));
+    const codexSeat = (r2SeatsObj.seats || []).find((s) => s.id === 'codex');
+    if (codexSeat) codexSeat.command = process.execPath;
+    fs.writeFileSync(r2SeatsPath, JSON.stringify(r2SeatsObj, null, 2) + '\n', 'utf8');
+
+    const rScoutForceDry = runCli(r2Ws, ['scout', 'multimodal reasoning', '1', '--agent', 'codex', '--force', '--dry']);
+    assert.equal(rScoutForceDry.rc, 0, 'P1-9：scout --force --dry 应正常解析并预演退 0：\n' + rScoutForceDry.out);
+
+    // 5) P1-7: repro-watch 支持反引号/表格/含空格数据路径，并拒绝静默跳过未解析 sha256 行
+    const spBaseDir = path.join(r2Ws, 'baselines', 'b_sp');
+    fs.mkdirSync(path.join(spBaseDir, 'data'), { recursive: true });
+    const spDataFile = path.join(spBaseDir, 'data', 'my eval split.jsonl');
+    const spDataBytes = '{"id":1,"ans":"ok"}\n';
+    fs.writeFileSync(spDataFile, spDataBytes, 'utf8');
+    const spSha = crypto.createHash('sha256').update(spDataBytes, 'utf8').digest('hex');
+    const spLog = path.join(spBaseDir, 'run.log');
+    fs.writeFileSync(spLog, 'step=1 loss=0.5\n', 'utf8');
+
+    for (const [label, sec2Line] of [
+      ['反引号包裹', '`' + spSha + '`  `data/my eval split.jsonl`'],
+      ['含空格裸路径', spSha + '  data/my eval split.jsonl'],
+      ['二进制星号加引号', spSha + ' *"data/my eval split.jsonl"'],
+      ['Markdown表格行', '| `' + spSha + '` | `data/my eval split.jsonl` |'],
+    ]) {
+      fs.writeFileSync(path.join(spBaseDir, 'REPRO.md'), '# REPRO\n## 2. 数据校验\n' + sec2Line + '\n## 4. 签字\nSIGNOFF: PASS\n', 'utf8');
+      const rSp = wf.watchRepro(r2Ws, spBaseDir, { logPath: spLog });
+      assert.equal(rSp.ok, true, 'P1-7（' + label + '）应校验通过：' + rSp.stderr);
+      assert.equal(rSp.checkedDataCount, 1, 'P1-7（' + label + '）checkedDataCount 必须为 1');
+    }
+
+    fs.writeFileSync(path.join(spBaseDir, 'REPRO.md'), '# REPRO\n## 2. 数据校验\n' + spSha + '\n## 4. 签字\nSIGNOFF: PASS\n', 'utf8');
+    const rUnparsed = wf.watchRepro(r2Ws, spBaseDir, { logPath: spLog });
+    assert.equal(rUnparsed.ok, false, 'P1-7：§2 存在无法解析路径的 sha256 行时即使传 --log 也绝不得静默返回 ok=true');
+    assert.equal(rUnparsed.rc, 2);
+
+    // 6) P2-1: atomic-fs 使用 wx 建临时文件，assertDestRegularOrAbsent 返回 stat，POSIX 保留 mode
+    const atFile = path.join(r2Ws, 'atomic_test.txt');
+    assert.equal(atomicFs.assertDestRegularOrAbsent(atFile), null);
+    let sawWxFlag = false;
+    const origWriteFileSync = fs.writeFileSync;
+    try {
+      fs.writeFileSync = (p, data, opts) => {
+        if (String(p).includes('atomic_test.txt.') && opts && opts.flag === 'wx') sawWxFlag = true;
+        return origWriteFileSync(p, data, opts);
+      };
+      atomicFs.writeFileAtomic(atFile, 'v1');
+    } finally {
+      fs.writeFileSync = origWriteFileSync;
+    }
+    assert.equal(sawWxFlag, true, 'P2-1：writeFileAtomic 必须使用 flag: "wx" 创建临时文件');
+    assert.ok(atomicFs.assertDestRegularOrAbsent(atFile)?.isFile());
+    if (process.platform !== 'win32') {
+      fs.chmodSync(atFile, 0o600);
+      atomicFs.writeFileAtomic(atFile, 'v2');
+      assert.equal(fs.statSync(atFile).mode & 0o777, 0o600, 'P2-1：POSIX 覆写必须保留原 0600 权限');
+    }
+
+    // 7) P2-2 & P2-3: file-lock 超大时间戳不抛 RangeError + release 重试与 wx 回退失败自清
+    const lkDir = mkTmp('r2-file-lock');
+    const badTsLock = path.join(lkDir, 'huge_ts.lock');
+    fs.writeFileSync(badTsLock, JSON.stringify({ pid: process.pid, at: 1e20, nonce: 'huge-ts' }) + '\n', 'utf8');
+    assert.equal(fl.formatLockOwner(badTsLock), 'pid ' + process.pid, 'P2-3：非法超大时间戳不得抛 RangeError');
+    const acqHugeTs = fl.acquireExclusiveLock(badTsLock);
+    assert.equal(acqHugeTs.ok, false);
+    assert.equal(acqHugeTs.code, 'BUSY');
+    fs.unlinkSync(badTsLock);
+
+    // P2-2a: releaseExclusiveLock 遇瞬态 EBUSY 重试成功；持续 EPERM 时 withExclusiveFileLock 显式抛错
+    const retryLk = path.join(lkDir, 'retry.lock');
+    const origUnlinkSync = fs.unlinkSync;
+    try {
+      let busyLeft = 2;
+      fs.unlinkSync = (p) => {
+        if (p === retryLk && busyLeft > 0) {
+          busyLeft -= 1;
+          const e = new Error('transient busy');
+          e.code = 'EBUSY';
+          throw e;
+        }
+        return origUnlinkSync(p);
+      };
+      const outVal = fl.withExclusiveFileLock(retryLk, () => 'ok-after-retry');
+      assert.equal(outVal, 'ok-after-retry');
+      assert.equal(busyLeft, 0, 'P2-2：releaseExclusiveLock 应对瞬态 EBUSY 退避重试');
+      assert.equal(fs.existsSync(retryLk), false);
+
+      fs.unlinkSync = (p) => {
+        if (p === retryLk) {
+          const e = new Error('persistent eperm');
+          e.code = 'EPERM';
+          throw e;
+        }
+        return origUnlinkSync(p);
+      };
+      assert.throws(
+        () => fl.withExclusiveFileLock(retryLk, () => 'done'),
+        /persistent eperm/,
+        'P2-2：释放锁持续 EPERM 时 withExclusiveFileLock 不得静默吞错导致自死锁',
+      );
+    } finally {
+      fs.unlinkSync = origUnlinkSync;
+      if (fs.existsSync(retryLk)) fs.unlinkSync(retryLk);
+    }
+
+    // P2-2b: wx 回退路径在 writeSync / readFileSync 抛非 EEXIST 异常时执行归属清理，不留活 PID 孤儿锁
+    const wxFailLk = path.join(lkDir, 'wx_fail.lock');
+    const origLinkSync2 = fs.linkSync;
+    const origWriteSync2 = fs.writeSync;
+    const origReadFileSync2 = fs.readFileSync;
+    try {
+      fs.linkSync = () => {
+        const e = new Error('no hardlink');
+        e.code = 'ENOTSUP';
+        throw e;
+      };
+      fs.writeSync = () => {
+        const e = new Error('disk full');
+        e.code = 'ENOSPC';
+        throw e;
+      };
+      const wFail = fl.acquireExclusiveLock(wxFailLk);
+      assert.equal(wFail.ok, false);
+      assert.equal(fs.existsSync(wxFailLk), false, 'P2-2：wx writeSync 异常后必须清理自身创建的锁文件');
+
+      fs.writeSync = origWriteSync2;
+      let trippedRead = false;
+      fs.readFileSync = (p, enc) => {
+        if (p === wxFailLk && !trippedRead) {
+          trippedRead = true;
+          const e = new Error('read io err');
+          e.code = 'EIO';
+          throw e;
+        }
+        return origReadFileSync2(p, enc);
+      };
+      const rFail = fl.acquireExclusiveLock(wxFailLk);
+      assert.equal(rFail.ok, false);
+      assert.equal(fs.existsSync(wxFailLk), false, 'P2-2：wx 写完后 readFileSync 异常也必须按归属清理活 PID 锁文件');
+    } finally {
+      fs.linkSync = origLinkSync2;
+      fs.writeSync = origWriteSync2;
+      fs.readFileSync = origReadFileSync2;
+      if (fs.existsSync(wxFailLk)) fs.unlinkSync(wxFailLk);
+    }
+
+    // 8) P2-7: settings-file 解析单行扁平 YAML flow mapping
+    const flowYaml = [
+      '- id: research-dispatch',
+      '  config: {scoutCommand: codex, divergeCount: 12, reviewVotes: "codex:gpt-5, claude:sonnet"} # inline comment',
+      '',
+    ].join('\n');
+    assert.deepEqual(sfMod.parseEntryConfig(flowYaml), {
+      scoutCommand: 'codex',
+      divergeCount: '12',
+      reviewVotes: 'codex:gpt-5, claude:sonnet',
+    }, 'P2-7：单行扁平 flow mapping config 应完整解析而非返回空对象');
+    assert.deepEqual(sfMod.parseEntryConfig('- id: research-dispatch\n  config: {}\n'), {});
+
+    // 9) P2-8: checkNoveltyReport 支持 expectedIdeaId 与自定义文件名 meta.idea，且保留 idea_02 vs idea_01 强校验
+    const novDir = path.join(r2Ws, 'papers', 'novelty');
+    fs.mkdirSync(novDir, { recursive: true });
+    const mkNovContent = (metaIdea, bodyIdea) => [
+      '<!-- meta role=novelty idea=' + metaIdea + ' brief=ideas/r2t/briefs/my idea_01.md -->',
+      '```yaml',
+      'idea_id: "' + bodyIdea + '"',
+      'duplication_risk: "low"',
+      'closest_works: []',
+      'confidence: 0.85',
+      'note: "已在 arXiv 与 Semantic Scholar 按核心关键词检索，未发现直接相同的机制设计。"',
+      '```',
+      '',
+    ].join('\n');
+    const customNovPath = path.join(novDir, 'custom-report.md');
+    fs.writeFileSync(customNovPath, mkNovContent('idea_01', 'idea_01'), 'utf8');
+    assert.equal(wf.checkNoveltyReport(customNovPath, { expectedIdeaId: 'idea_01' }).rc, 0, 'P2-8：显式 expectedIdeaId 匹配时应退 0');
+    assert.equal(wf.checkNoveltyReport(customNovPath, { expectedIdeaId: 'idea_02' }).rc, 1, 'P2-8：显式 expectedIdeaId 不匹配时必须退 1');
+    assert.equal(wf.checkNoveltyReport(customNovPath).rc, 0, 'P2-8：自定义文件名匹配 meta.idea 时应退 0');
+
+    const wrongIdeaFile = path.join(novDir, 'idea_02.md');
+    fs.writeFileSync(wrongIdeaFile, mkNovContent('idea_01', 'idea_01'), 'utf8');
+    assert.equal(wf.checkNoveltyReport(wrongIdeaFile).rc, 1, 'P2-8：文件名为 idea_02.md 但正文为 idea_01 时必须继续拦退 1');
+
+    // 10) P2-9: checkPaperCard 拒绝包在 <!-- ... --> 注释内的文献卡，同时放行注释草稿后的真实卡
+    const r2PaperDir = path.join(r2Ws, 'papers', 'cards');
+    fs.mkdirSync(r2PaperDir, { recursive: true });
+    const commentedCardPath = path.join(r2PaperDir, 'commented-card.md');
+    fs.writeFileSync(commentedCardPath, [
+      '# 顶部短标题二十二个字符长度测试说明',
+      '<!--',
+      '```yaml',
+      'paper_id: "commented-card"',
+      'title: "Commented Out Paper Card"',
+      'venue: "ICLR"',
+      'code_url: "none"',
+      'abstract_zh: "这是一段被包在 HTML 注释中的完整摘要文本。"',
+      'intro_key: "这是一段被包在 HTML 注释中的完整引言文本。"',
+      'relevance: "这是一段被包在 HTML 注释中的完整相关性说明。"',
+      '```',
+      '-->',
+      '尾部短补充二十二个字符长度测试说明',
+      '',
+    ].join('\n'), 'utf8');
+    assert.equal(wf.checkPaperCard(commentedCardPath).rc, 1, 'P2-9：包在 HTML 注释内的文献卡必须退 1');
+
+    const cardWithCommentDraft = path.join(r2PaperDir, 'real-after-comment.md');
+    fs.writeFileSync(cardWithCommentDraft, [
+      '<!-- old draft:',
+      '```yaml',
+      'paper_id: "old-draft"',
+      '```',
+      '-->',
+      '```yaml',
+      'paper_id: "real-after-comment"',
+      'title: "Real Active Paper Card"',
+      'venue: "NeurIPS"',
+      'code_url: "none"',
+      'abstract_zh: "提出配对优势估计方法，在多模态数学基准上降低方差。"',
+      'intro_key: "现有组均值估计把长度偏差混入梯度信号。"',
+      'relevance: "直接对应本课题的优势校准基线。"',
+      '```',
+      '',
+    ].join('\n'), 'utf8');
+    assert.equal(wf.checkPaperCard(cardWithCommentDraft).rc, 0, 'P2-9：注释内旧草稿围栏不应干扰后续真实文献卡');
+
+    // 11) P2-10: pilot-stats --check-prompt 缺字段必抛错；isCompliantValue 拒绝 off / 0.0 / fail 等假阳性
+    assert.throws(
+      () => ps.computePairedStats(
+        [{ id: 'q1', prompt: 'Solve 1+1', correct: 1 }, { id: 'q2', prompt: 'Solve 2+2', correct: 0 }],
+        [{ id: 'q1', correct: 1 }, { id: 'q2', correct: 1 }],
+        { checkPromptMatch: true },
+      ),
+      /缺少 prompt 字段/,
+      'P2-10：单臂缺 prompt 时 --check-prompt 必须抛错而非静默 prompt_checked=0 通过',
+    );
+    assert.throws(
+      () => ps.computePairedStats(
+        [{ id: 'q1', correct: 1 }, { id: 'q2', correct: 0 }],
+        [{ id: 'q1', correct: 1 }, { id: 'q2', correct: 1 }],
+        { checkPromptMatch: true },
+      ),
+      /缺少 prompt 字段/,
+      'P2-10：双臂均缺 prompt 时 --check-prompt 必须抛错',
+    );
+    const promptOkStats = ps.computePairedStats(
+      [{ id: 'q1', prompt: 'Solve 1+1', correct: 0 }, { id: 'q2', prompt: 'Solve 2+2', correct: 1 }],
+      [{ id: 'q1', prompt: 'Solve 1+1', correct: 1 }, { id: 'q2', prompt: 'Solve 2+2', correct: 1 }],
+      { checkPromptMatch: true },
+    );
+    assert.equal(promptOkStats.prompt_checked, 2);
+    assert.equal(promptOkStats.prompt_mismatches, 0);
+
+    const compRowsA = [
+      { id: 'c1', correct: 1 }, { id: 'c2', correct: 1 }, { id: 'c3', correct: 1 },
+      { id: 'c4', correct: 1 }, { id: 'c5', correct: 1 }, { id: 'c6', correct: 1 },
+      { id: 'c7', correct: 1 }, { id: 'c8', correct: 1 },
+    ];
+    const compRowsB = [
+      { id: 'c1', correct: 1, ok: 'off' },
+      { id: 'c2', correct: 1, ok: '0.0' },
+      { id: 'c3', correct: 1, ok: 'n' },
+      { id: 'c4', correct: 1, ok: 'fail' },
+      { id: 'c5', correct: 1, ok: 'nan' },
+      { id: 'c6', correct: 1, ok: 'on' },
+      { id: 'c7', correct: 1, ok: '1.0' },
+      { id: 'c8', correct: 1, ok: '42' },
+    ];
+    const compStats = ps.computePairedStats(compRowsA, compRowsB, { compliantField: 'ok' });
+    assert.equal(compStats.compliant_subset.n_compliant, 3, 'P2-10：off/0.0/n/fail/nan 必须判为不合规，仅 on/1.0/42 合规');
+
+    // 12) Verifier 回归 1：isInsideRoot 在非符号链接瞬态文件被并发移除（lstat 后 realpath 抛 ENOENT）时不误报逃逸，但仍拦截悬空软链
+    const raceLockPath = path.join(r2Ws, '.flow', 'transient.lock');
+    fs.mkdirSync(path.dirname(raceLockPath), { recursive: true });
+    fs.writeFileSync(raceLockPath, 'tmp', 'utf8');
+    const origRealpathSync = fs.realpathSync;
+    try {
+      fs.realpathSync = (p) => {
+        if (path.resolve(String(p)) === path.resolve(raceLockPath)) {
+          const e = new Error('vanished between lstat and realpath');
+          e.code = 'ENOENT';
+          throw e;
+        }
+        return origRealpathSync(p);
+      };
+      assert.equal(val.isInsideRoot(r2Ws, raceLockPath), true, 'isInsideRoot：非软链瞬态文件在 lstat 后被并发删除不得误报符号链接逃逸');
+    } finally {
+      fs.realpathSync = origRealpathSync;
+      if (fs.existsSync(raceLockPath)) fs.unlinkSync(raceLockPath);
+    }
+
+    // 13) Verifier 回归 2：moveFileSafe 跨卷/失败时不预删已有目标文件（防部分删除）
+    const origBriefText = fs.readFileSync(path.join(r2BriefsDir, 'idea_01.md'), 'utf8');
+    const origBriefSha = crypto.createHash('sha256').update(origBriefText, 'utf8').digest('hex').slice(0, 12);
+    const existingSupDir = path.join(r2BriefsDir, '.superseded');
+    fs.mkdirSync(existingSupDir, { recursive: true });
+    const existingSupFile = path.join(existingSupDir, 'idea_01.' + origBriefSha + '.md');
+    fs.writeFileSync(existingSupFile, 'EXISTING_ARCHIVED_CONTENT', 'utf8');
+    const movePoolPath = path.join(r2Ws, 'ideas', 'r2t', 'raw-move-safe.md');
+    fs.writeFileSync(
+      movePoolPath,
+      wf.serializeIdeaPool({
+        role: 'diverger',
+        model: 'mock-m',
+        topic: 'r2t',
+        baseline: 'none',
+        bsha: 'none',
+        body: [
+          '### idea_01 安全归档不预删回归',
+          '- 假设：残差门控可显著提升推理一致性且不增加无效长度。',
+          '- 做法：在采样阶段增加固定门控阈值，保持其余超参不变。',
+          '- 最小证伪实验：单卡跑 200 题配对评测并记录准确率与长度。',
+          '- 预测：主指标提升 +2.0pp，长度变化 <= 5%。',
+          '- 主读数：acc +2.0pp',
+          '- 判据：2σ=0.60pp，需 >= +1.20pp',
+          '- 若失败说明什么：说明门控并未改善一致性。',
+        ].join('\n'),
+      }),
+      'utf8',
+    );
+    const origRenameSync2 = fs.renameSync;
+    const origCopyFileSync2 = fs.copyFileSync;
+    try {
+      fs.renameSync = (src, dst) => {
+        if (path.resolve(String(dst)) === path.resolve(existingSupFile)) {
+          const e = new Error('cross-device');
+          e.code = 'EXDEV';
+          throw e;
+        }
+        return origRenameSync2(src, dst);
+      };
+      fs.copyFileSync = (src, dst, mode) => {
+        if (String(dst).includes('idea_01.' + origBriefSha + '.md.')) {
+          const e = new Error('no space left');
+          e.code = 'ENOSPC';
+          throw e;
+        }
+        return origCopyFileSync2(src, dst, mode);
+      };
+      const rMoveFail = wf.makeBriefs(r2Ws, movePoolPath, { topic: 'r2t', force: true });
+      assert.equal(rMoveFail.ok, false, 'moveFileSafe：复制失败时应拒绝该条');
+      assert.equal(
+        fs.readFileSync(existingSupFile, 'utf8'),
+        'EXISTING_ARCHIVED_CONTENT',
+        'moveFileSafe：搬运失败时绝不得预删已存在的归档目标文件',
+      );
+    } finally {
+      fs.renameSync = origRenameSync2;
+      fs.copyFileSync = origCopyFileSync2;
+    }
+  });
+
+  await ta('S17 [Round-3 复审回归] P1-1 路径分段防反斜杠劈裂 / P1-6 深层 prompt 比对与严格合规白名单 / P2-1 schema>=3 强制 card_shas', async () => {
+    const r3Ws = mkTmp('r3-fix-core');
+    assert.equal(runCli(r3Ws, ['init', '--topic', 'r3t']).rc, 0);
+
+    // 1) P1-1: isInsideRoot 平台感知路径分段 + 未落盘子节点祖先校验
+    const r3Outside = mkTmp('r3-outside');
+    const r3RealSub = path.join(r3Ws, 'real_sub');
+    fs.mkdirSync(r3RealSub, { recursive: true });
+
+    // 首段即未落盘文件 / 已有仓内子目录下未落盘文件 → 均放行
+    assert.equal(val.isInsideRoot(r3Ws, path.join(r3Ws, 'first_missing.md')), true, 'P1-1：根下首段未落盘路径应放行');
+    assert.equal(val.isInsideRoot(r3Ws, path.join(r3RealSub, 'nested_missing.md')), true, 'P1-1：已验证仓内目录下未落盘子节点应放行');
+
+    // 指向仓外的目录联接/软链下的未落盘子节点 → 必须拦截
+    const escDirLink = path.join(r3Ws, 'escape_dir');
+    let escLinked = false;
+    try {
+      fs.symlinkSync(r3Outside, escDirLink, process.platform === 'win32' ? 'junction' : 'dir');
+      escLinked = true;
+    } catch { /* 无权限创建链接时跳过 */ }
+    if (escLinked) {
+      assert.equal(
+        val.isInsideRoot(r3Ws, path.join(escDirLink, 'nonexistent_child.md')),
+        false,
+        'P1-1：仓外软链/联接下的未落盘子节点必须被拦截',
+      );
+      fs.rmSync(escDirLink, { recursive: true, force: true });
+    }
+
+    // POSIX 含字面反斜杠文件名/软链不得被 /[\\/]+/ 劈成假段而漏检
+    if (process.platform !== 'win32') {
+      const bsLink = path.join(r3Ws, 'a\\b');
+      fs.symlinkSync(r3Outside, bsLink, 'dir');
+      assert.equal(
+        val.isInsideRoot(r3Ws, path.join(bsLink, 'secret.txt')),
+        false,
+        'P1-1（POSIX 实盘）：名为 a\\b 的仓外软链不得因反斜杠劈裂而绕过校验',
+      );
+      fs.unlinkSync(bsLink);
+      const bsReg = path.join(r3Ws, 'c\\d');
+      fs.writeFileSync(bsReg, 'ok', 'utf8');
+      assert.equal(val.isInsideRoot(r3Ws, bsReg), true, 'P1-1（POSIX 实盘）：仓内含反斜杠普通文件应放行');
+      fs.unlinkSync(bsReg);
+    }
+    // 跨平台确定性单元测试（含 Windows）：模拟 POSIX 平台下 rel="a\\b" 不可按反斜杠拆段
+    {
+      const realRoot = fs.realpathSync(r3Ws);
+      const realOut = fs.realpathSync(r3Outside);
+      const targetBs = path.join(realRoot, 'a\\b');
+      const fakeSplitFirst = path.join(realRoot, 'a');
+      const queried = [];
+      const origPlatformDesc = Object.getOwnPropertyDescriptor(process, 'platform');
+      const origLstat = fs.lstatSync;
+      const origRealpath = fs.realpathSync;
+      try {
+        Object.defineProperty(process, 'platform', { value: 'linux', configurable: true, writable: true, enumerable: true });
+        fs.lstatSync = (p, ...rest) => {
+          const rp = path.resolve(String(p));
+          queried.push(rp);
+          if (rp === path.resolve(targetBs)) {
+            return { isSymbolicLink: () => true };
+          }
+          if (rp === path.resolve(fakeSplitFirst)) {
+            const e = new Error('ENOENT');
+            e.code = 'ENOENT';
+            throw e;
+          }
+          return origLstat.call(fs, p, ...rest);
+        };
+        fs.realpathSync = (p, ...rest) => {
+          const rp = path.resolve(String(p));
+          if (rp === path.resolve(targetBs)) return realOut;
+          return origRealpath.call(fs, p, ...rest);
+        };
+        assert.equal(
+          val.isInsideRoot(realRoot, targetBs),
+          false,
+          'P1-1：POSIX 模式下含反斜杠段必须按整段 lstat 并拦截仓外软链',
+        );
+        assert.ok(
+          !queried.includes(path.resolve(fakeSplitFirst)),
+          'P1-1：POSIX 模式下绝不得将 a\\b 劈裂为假段 a 去 lstat',
+        );
+        assert.ok(
+          queried.includes(path.resolve(targetBs)),
+          'P1-1：POSIX 模式下必须以完整段 a\\b 调用 lstat',
+        );
+      } finally {
+        fs.lstatSync = origLstat;
+        fs.realpathSync = origRealpath;
+        if (origPlatformDesc) Object.defineProperty(process, 'platform', origPlatformDesc);
+      }
+    }
+
+    // 2) P2-1: readManifest / summarizeTopic / scanPendingVerdicts 对 schema>=3 强制校验 card_shas，并保持 schema=1/2 兼容
+    const mfS3Ok = val.readManifest('<!-- manifest schema=3 idea=idea_01 sha=aabbccddeeff status=OK -->\nvotes: claude codex\ncard_shas: claude=111122223333 codex=444455556666\n');
+    assert.equal(mfS3Ok.schema, 3);
+    assert.equal(mfS3Ok.invalid, false);
+    assert.equal(mfS3Ok.cardShasInvalid, false);
+    assert.equal(mfS3Ok.cardShasMissing, false);
+
+    const mfS3Missing = val.readManifest('<!-- manifest schema=3 idea=idea_01 sha=aabbccddeeff status=OK -->\nvotes: claude codex\n');
+    assert.equal(mfS3Missing.schema, 3);
+    assert.equal(mfS3Missing.cardShas, null);
+    assert.equal(mfS3Missing.cardShasMissing, true, 'P2-1：schema=3 缺失 card_shas: 必须标记 cardShasMissing');
+    assert.equal(mfS3Missing.cardShasInvalid, true, 'P2-1：schema=3 缺失 card_shas: 必须标记 cardShasInvalid');
+
+    const mfS3Partial = val.readManifest('<!-- manifest schema=3 idea=idea_01 sha=aabbccddeeff status=OK -->\nvotes: claude codex\ncard_shas: codex=444455556666\n');
+    assert.equal(mfS3Partial.schema, 3);
+    assert.equal(mfS3Partial.cardShasInvalid, true, 'P2-1：schema=3 仅覆盖部分座位时必须标记 cardShasInvalid');
+    assert.deepEqual(mfS3Partial.cardShasMissingSeats, ['claude']);
+
+    const mfS3NoVotes = val.readManifest('<!-- manifest schema=3 idea=idea_01 sha=aabbccddeeff status=OK -->\nseats: codex\ncard_shas: codex=444455556666\n');
+    assert.equal(mfS3NoVotes.invalid, true, 'P2-1：schema=3 缺失 votes: 时绝不得回退 seats:');
+
+    const mfS2Compat = val.readManifest('<!-- manifest schema=2 idea=idea_01 sha=aabbccddeeff status=OK -->\nvotes: codex\n');
+    assert.equal(mfS2Compat.schema, 2);
+    assert.equal(mfS2Compat.invalid, false);
+    assert.equal(mfS2Compat.cardShas, null);
+    assert.equal(mfS2Compat.cardShasInvalid, false, 'P2-1：schema=2 无 card_shas: 须保持向后兼容');
+
+    const mfS1Compat = val.readManifest('<!-- manifest idea=idea_01 sha=aabbccddeeff status=OK -->\nseats: codex\n');
+    assert.equal(mfS1Compat.schema, 1);
+    assert.equal(mfS1Compat.invalid, false);
+    assert.equal(mfS1Compat.cardShasInvalid, false, 'P2-1：schema=1 无 card_shas: 须保持向后兼容');
+
+    const mfBadSchema = val.readManifest('<!-- manifest schema=abc idea=idea_01 sha=aabbccddeeff status=OK -->\nvotes: codex\n');
+    assert.equal(mfBadSchema.schemaInvalid, true);
+    assert.equal(mfBadSchema.invalid, true);
+
+    // 实盘目录校验：schema=3 完整 vs 缺 card_shas vs 缺单座 vs 缺单座+错哈希 vs schema=2 向后兼容
+    const r3BriefsDir = path.join(r3Ws, 'ideas', 'r3t', 'briefs');
+    const r3CardsDir = path.join(r3Ws, 'ideas', 'r3t', 'cards');
+    fs.mkdirSync(r3BriefsDir, { recursive: true });
+    fs.mkdirSync(r3CardsDir, { recursive: true });
+    const mkR3Idea = (id, scoreA, scoreB, manifestLineBuilder) => {
+      const bText = '<!-- meta role=brief idea=' + id + ' anchor=none -->\n### Idea\n' + id + '\n';
+      const bSha = crypto.createHash('sha256').update(bText, 'utf8').digest('hex').slice(0, 12);
+      fs.writeFileSync(path.join(r3BriefsDir, id + '.md'), bText, 'utf8');
+      const mkCard = (seat, sc) => [
+        '<!-- meta backend=' + seat + ' model=m-' + seat + ' sha=' + bSha + ' -->',
+        '```yaml',
+        'idea_id: ' + id,
+        'novelty:       {score: ' + sc + ', reason: "机制清晰且与基线可比"}',
+        'feasibility:   {score: 4, reason: "单卡即可完成最小验证"}',
+        'baseline_fit:  {score: 4, reason: "严格对齐基线评测协议"}',
+        'impl_cost:     {score: 4, reason: "改动范围集中且可控"}',
+        'expected_gain: {score: 4, reason: "预期增益超过 2σ 门槛"}',
+        'verdict: go',
+        'kill_reason: null',
+        'confidence: 0.85',
+        'missing_info: []',
+        '```',
+        '',
+      ].join('\n');
+      const cCodex = mkCard('codex', scoreA);
+      const cClaude = mkCard('claude', scoreB);
+      const shaCodex = crypto.createHash('sha256').update(cCodex, 'utf8').digest('hex').slice(0, 12);
+      const shaClaude = crypto.createHash('sha256').update(cClaude, 'utf8').digest('hex').slice(0, 12);
+      fs.writeFileSync(path.join(r3CardsDir, id + '.codex.md'), cCodex, 'utf8');
+      fs.writeFileSync(path.join(r3CardsDir, id + '.claude.md'), cClaude, 'utf8');
+      fs.writeFileSync(
+        path.join(r3CardsDir, id + '.manifest'),
+        manifestLineBuilder({ bSha, shaCodex, shaClaude }),
+        'utf8',
+      );
+    };
+
+    mkR3Idea('idea_01', 5, 5, ({ bSha, shaCodex, shaClaude }) => (
+      '<!-- manifest schema=3 idea=idea_01 sha=' + bSha + ' status=OK -->\nvotes: claude codex\ncard_shas: claude=' + shaClaude + ' codex=' + shaCodex + '\n'
+    ));
+    mkR3Idea('idea_02', 5, 5, ({ bSha }) => (
+      '<!-- manifest schema=3 idea=idea_02 sha=' + bSha + ' status=OK -->\nvotes: claude codex\n'
+    ));
+    mkR3Idea('idea_03', 5, 5, ({ bSha, shaCodex }) => (
+      '<!-- manifest schema=3 idea=idea_03 sha=' + bSha + ' status=OK -->\nvotes: claude codex\ncard_shas: codex=' + shaCodex + '\n'
+    ));
+    mkR3Idea('idea_04', 5, 5, ({ bSha }) => (
+      '<!-- manifest schema=3 idea=idea_04 sha=' + bSha + ' status=OK -->\nvotes: claude codex\ncard_shas: codex=000000000000\n'
+    ));
+    mkR3Idea('idea_05', 4, 4, ({ bSha }) => (
+      '<!-- manifest schema=2 idea=idea_05 sha=' + bSha + ' status=OK -->\nvotes: claude codex\n'
+    ));
+
+    const r3Sum = val.summarizeTopic(r3Ws, { topic: 'r3t', writeFile: false });
+    const byId = Object.fromEntries(r3Sum.items.map((it) => [it.rawId, it]));
+    assert.equal(byId.idea_01.evidenceStatus, 'verified', 'P2-1：schema=3 完整 card_shas 应 verified');
+    assert.equal(byId.idea_01.rank, 1);
+    assert.equal(byId.idea_01.counts.go, 2);
+
+    assert.equal(byId.idea_02.evidenceStatus, 'unverifiable', 'P2-1：schema=3 缺 card_shas 必须判 unverifiable');
+    assert.equal(byId.idea_02.rank, null, 'P2-1：schema=3 缺 card_shas 绝不得进 Ranking');
+    assert.equal(byId.idea_02.counts.go, 0);
+
+    assert.equal(byId.idea_03.evidenceStatus, 'unverifiable', 'P2-1：schema=3 部分 card_shas 必须判 unverifiable');
+    assert.equal(byId.idea_03.rank, null, 'P2-1：schema=3 部分 card_shas 绝不得进 Ranking');
+    assert.equal(byId.idea_03.counts.go, 0);
+
+    assert.equal(byId.idea_04.evidenceStatus, 'mismatch', 'P2-1：schema=3 部分 card_shas 且已有座位哈希失配应判 mismatch');
+    assert.equal(byId.idea_04.rank, null);
+    assert.equal(byId.idea_04.counts.go, 0);
+
+    assert.equal(byId.idea_05.evidenceStatus, 'verified', 'P2-1：schema=2 无 card_shas 须保持兼容并 verified');
+    assert.equal(byId.idea_05.rank, 2, 'P2-1：schema=2 兼容工单应正常进 Ranking');
+    assert.equal(byId.idea_05.counts.go, 2);
+
+    const r3Stat = val.scanPendingVerdicts(r3Ws, { topic: 'r3t' });
+    assert.equal(r3Stat.rc, 1);
+    assert.ok(!r3Stat.buckets.unchecked.includes('idea_01') && !r3Stat.buckets.drifted.includes('idea_01'));
+    assert.ok(!r3Stat.buckets.unchecked.includes('idea_05') && !r3Stat.buckets.drifted.includes('idea_05'));
+    assert.ok(r3Stat.buckets.unchecked.includes('idea_02'), 'P2-1：status 必须将缺 card_shas 的 schema=3 归入 unchecked');
+    assert.ok(r3Stat.buckets.unchecked.includes('idea_03'), 'P2-1：status 必须将缺单座 card_shas 的 schema=3 归入 unchecked');
+    assert.ok(r3Stat.buckets.unchecked.includes('idea_04') && r3Stat.buckets.drifted.includes('idea_04'), 'P2-1：status 必须同时检出缺座 unchecked 与哈希失配 drifted');
+
+    // 3) P1-6: pilot-stats 结构化 prompt 深度比对 + isCompliantValue 严格白名单
+    const msgMatchA = [
+      { id: 'm1', correct: 0, prompt: [{ role: 'system', content: 'Be brief' }, { role: 'user', content: [{ type: 'text', text: '1+1?' }] }] },
+      { id: 'm2', correct: 1, prompt: { meta: { seed: 1, split: 'val' }, question: '2+2?' } },
+    ];
+    const msgMatchB = [
+      { id: 'm1', correct: 1, prompt: [{ content: 'Be brief', role: 'system' }, { content: [{ text: '1+1?', type: 'text' }], role: 'user' }] },
+      { id: 'm2', correct: 1, prompt: { question: '2+2?', meta: { split: 'val', seed: 1 } } },
+    ];
+    const deepMatchStats = ps.computePairedStats(msgMatchA, msgMatchB, { checkPromptMatch: true });
+    assert.equal(deepMatchStats.prompt_checked, 2);
+    assert.equal(deepMatchStats.prompt_mismatches, 0, 'P1-6：键序不同但语义等价的结构化 prompt 对象/数组必须判定一致');
+
+    const msgDiffA = [
+      { id: 'd1', correct: 0, prompt: [{ role: 'user', content: 'Solve 1+1' }] },
+      { id: 'd2', correct: 1, prompt: { question: '2+2?', system: 'A' } },
+    ];
+    const msgDiffB = [
+      { id: 'd1', correct: 1, prompt: [{ role: 'user', content: 'Solve 2+2' }] },
+      { id: 'd2', correct: 1, prompt: { question: '2+2?', system: 'B' } },
+    ];
+    const deepDiffNoCheck = ps.computePairedStats(msgDiffA, msgDiffB, { checkPromptMatch: false });
+    assert.equal(deepDiffNoCheck.prompt_checked, 2);
+    assert.equal(deepDiffNoCheck.prompt_mismatches, 2, 'P1-6：不同结构化对象/数组绝不得因 String() 坍缩为 [object Object] 而漏检');
+    assert.throws(
+      () => ps.computePairedStats(msgDiffA, msgDiffB, { checkPromptMatch: true }),
+      /2\/2 条样本的 prompt 不一致/,
+      'P1-6：启用 --check-prompt 时不同结构化 prompt 必须抛错',
+    );
+
+    // Round-4 P2-2: 非有限数值（Infinity/-Infinity/NaN）严禁被 JSON.stringify 坍缩为 null 而误判一致
+    const nonFiniteMatchA = [
+      { id: 'nf1', correct: 0, prompt: { x: Infinity, nested: [Infinity, -Infinity, NaN, -0] } },
+      { id: 'nf2', correct: 1, prompt: { x: NaN, keep: 1, omitted: undefined } },
+      { id: 'nf3', correct: 1, prompt: JSON.parse('{"x":1e400,"z":-0}') },
+    ];
+    const nonFiniteMatchB = [
+      { id: 'nf1', correct: 1, prompt: { nested: [Infinity, -Infinity, NaN, 0], x: Infinity } },
+      { id: 'nf2', correct: 1, prompt: { keep: 1, x: NaN } },
+      { id: 'nf3', correct: 1, prompt: { z: 0, x: Infinity } },
+    ];
+    const nonFiniteMatchStats = ps.computePairedStats(nonFiniteMatchA, nonFiniteMatchB, { checkPromptMatch: true });
+    assert.equal(nonFiniteMatchStats.prompt_checked, 3);
+    assert.equal(nonFiniteMatchStats.prompt_mismatches, 0, 'P2-2：{x:Infinity} vs {x:Infinity}、{x:NaN} vs {x:NaN}、-0 vs 0 必须判定一致');
+
+    const nonFiniteDiffA = [
+      { id: 'nd1', correct: 0, prompt: JSON.parse('{"x":1e400}') },
+      { id: 'nd2', correct: 1, prompt: { x: NaN } },
+      { id: 'nd3', correct: 1, prompt: { x: -Infinity } },
+      { id: 'nd4', correct: 0, prompt: [Infinity] },
+      { id: 'nd5', correct: 0, prompt: { x: undefined } },
+    ];
+    const nonFiniteDiffB = [
+      { id: 'nd1', correct: 1, prompt: { x: null } },
+      { id: 'nd2', correct: 1, prompt: { x: null } },
+      { id: 'nd3', correct: 1, prompt: { x: Infinity } },
+      { id: 'nd4', correct: 1, prompt: [null] },
+      { id: 'nd5', correct: 1, prompt: { x: null } },
+    ];
+    const nonFiniteDiffStats = ps.computePairedStats(nonFiniteDiffA, nonFiniteDiffB, { checkPromptMatch: false });
+    assert.equal(nonFiniteDiffStats.prompt_checked, 5);
+    assert.equal(
+      nonFiniteDiffStats.prompt_mismatches,
+      5,
+      'P2-2：{x:1e400}(Infinity)/{x:NaN}/[Infinity] vs null、-Infinity vs Infinity、undefined vs null 均必须判为不一致',
+    );
+    assert.throws(
+      () => ps.computePairedStats(nonFiniteDiffA, nonFiniteDiffB, { checkPromptMatch: true }),
+      /5\/5 条样本的 prompt 不一致/,
+      'P2-2：启用 --check-prompt 时 Infinity/NaN vs null 必须抛错拦截',
+    );
+
+    const cycPromptA = { role: 'user' };
+    cycPromptA.self = cycPromptA;
+    const cycPromptB = { role: 'user' };
+    cycPromptB.self = cycPromptB;
+    assert.throws(
+      () => ps.computePairedStats(
+        [{ id: 'c1', correct: 0, prompt: cycPromptA }],
+        [{ id: 'c1', correct: 1, prompt: cycPromptB }],
+        { checkPromptMatch: true },
+      ),
+      /循环引用/,
+      'P2-2：结构化 prompt 含循环引用时必须显式抛错而非栈溢出',
+    );
+
+    // isCompliantValue：显式真假白名单（含中文与 reject/rejected）+ 未知标签抛错
+    const strictRowsA = Array.from({ length: 10 }, (_, i) => ({ id: 's' + i, correct: 1 }));
+    const strictRowsB = [
+      { id: 's0', correct: 1, flag: '不合规' },
+      { id: 's1', correct: 1, flag: '未通过' },
+      { id: 's2', correct: 1, flag: 'reject' },
+      { id: 's3', correct: 1, flag: 'REJECTED' },
+      { id: 's4', correct: 1, flag: '空' },
+      { id: 's5', correct: 1, flag: null },
+      { id: 's6', correct: 1, flag: '合规' },
+      { id: 's7', correct: 1, flag: '通过' },
+      { id: 's8', correct: 1, flag: 'compliant' },
+      { id: 's9', correct: 1, flag: 'passed' },
+    ];
+    const strictCompStats = ps.computePairedStats(strictRowsA, strictRowsB, { compliantField: 'flag' });
+    assert.equal(strictCompStats.compliant_subset.n_compliant, 4, 'P1-6：不合规/未通过/reject/REJECTED/空/null 必须判 false，仅 4 条显式合规标签为 true');
+
+    for (const badLabel of ['maybe', 'flase', 'unknown_tag', {}, []]) {
+      assert.throws(
+        () => ps.computePairedStats(
+          [{ id: 'u1', correct: 1 }, { id: 'u2', correct: 0 }],
+          [{ id: 'u1', correct: 1, flag: badLabel }, { id: 'u2', correct: 1, flag: true }],
+          { compliantField: 'flag' },
+        ),
+        /合规字段 "flag"/,
+        'P1-6：无法识别的合规字段值 (' + JSON.stringify(badLabel) + ') 必须显式报错，严禁静默当 true 抬高合规数',
+      );
+    }
+
+    // CLI 端到端验证未知合规值退 1
+    const r3ArmA = path.join(r3Ws, 'armA.jsonl');
+    const r3ArmB = path.join(r3Ws, 'armB.jsonl');
+    fs.writeFileSync(r3ArmA, '{"id":"q1","correct":1}\n{"id":"q2","correct":0}\n', 'utf8');
+    fs.writeFileSync(r3ArmB, '{"id":"q1","correct":1,"flag":"maybe"}\n{"id":"q2","correct":1,"flag":"compliant"}\n', 'utf8');
+    const rBadFlagCli = runCli(r3Ws, ['pilot-stats', r3ArmA, r3ArmB, '--compliant-field', 'flag']);
+    assert.equal(rBadFlagCli.rc, 1, 'P1-6：CLI 遇未知合规标签应退 1');
+    assert.ok(rBadFlagCli.stderr.includes('无法识别'), rBadFlagCli.stderr);
+  });
+
+  await ta('S18 [Round-6 复审回归] P1-4 S6隐式兄弟工单真实路径 / P2-1 pool缺目录非目录禁无锁回退 / P2-2 pool禁写.cards.lock与辅助文件 / 同名outFile跨目录不误跳 / USAGE补全', async () => {
+    const r6Ws = mkTmp('r6-pipeline-fixes');
+    assert.equal(runCli(r6Ws, ['init', '--topic', 'topic-a']).rc, 0);
+    fs.mkdirSync(path.join(r6Ws, 'ideas', 'topic-b', 'briefs'), { recursive: true });
+    fs.mkdirSync(path.join(r6Ws, 'ideas', 'topic-c'), { recursive: true });
+    fs.mkdirSync(path.join(r6Ws, 'ideas', 'topic-legacy'), { recursive: true });
+
+    const mkR6Contract = (verdictLine) => [
+      '## §0 元信息',
+      '- **exp_id**: exp_r6_check',
+      '- **关联工单与裁决**: ' + verdictLine,
+      '- **baseline**: none',
+      '- **数据集与 split**: ValSet (train_10k / val_1k, N=1000)',
+      '## §1 Hypothesis',
+      '采用双阈值门控后验证集准确率提升 >= +1.50pp（越过 2σ = 0.60pp）。',
+      '## §2 实现锚点',
+      '- 超参: lr=1e-6, kl=0.02',
+      '- metric: ValSet Acc',
+      '- 计算预算: 1xA100 2h',
+      '- 代码对应: train/gate.py::compute_gate',
+      '## §3 成功信号',
+      '- S1: ValSet 配对增益 >= +1.50pp（z >= 2.0）',
+      '## §4 失败信号',
+      '- F1: 格式合规率跌破 <= 70.0% 或长度膨胀 >= 25%',
+      '## §5 必做消融',
+      '| ablation | 预期看到什么 | 若看到相反结果说明什么 |',
+      '|---|---|---|',
+      '| A1: 去掉门控 | 增益回落至噪声带内 | 说明收益来自训练步数而非门控 |',
+      '## §6 防事后合理化条款',
+      '开跑前锁定，不动成功线。',
+      '',
+    ].join('\n');
+
+    // ── 1) Codex P1-4: S6 仅填 verdict-<id>.md 时，隐式兄弟工单 briefs/<id>.md 真实路径必须与 verdict 属于同一课题目录与同一 ID ──
+    const briefB1Path = path.join(r6Ws, 'ideas', 'topic-b', 'briefs', 'idea_01.md');
+    const briefB1Text = '<!-- meta role=brief idea=idea_01 anchor=none -->\n### Idea\ntopic-b real idea_01\n';
+    const briefB1Sha = crypto.createHash('sha256').update(briefB1Text, 'utf8').digest('hex').slice(0, 12);
+    fs.writeFileSync(briefB1Path, briefB1Text, 'utf8');
+
+    const briefA2Path = path.join(r6Ws, 'ideas', 'topic-a', 'briefs', 'idea_02.md');
+    const briefA2Text = '<!-- meta role=brief idea=idea_02 anchor=none -->\n### Idea\ntopic-a real idea_02\n';
+    const briefA2Sha = crypto.createHash('sha256').update(briefA2Text, 'utf8').digest('hex').slice(0, 12);
+    fs.writeFileSync(briefA2Path, briefA2Text, 'utf8');
+
+    // (1a) 目录软链 / NTFS junction：ideas/topic-c/briefs -> ideas/topic-b/briefs，仅引用 topic-c/verdict-idea_01.md（含匹配 brief_sha）
+    const topicCBriefsLink = path.join(r6Ws, 'ideas', 'topic-c', 'briefs');
+    const topicCVerdict = path.join(r6Ws, 'ideas', 'topic-c', 'verdict-idea_01.md');
+    fs.writeFileSync(topicCVerdict, '# 裁决\n决定: go\nbrief_sha: ' + briefB1Sha + '\n', 'utf8');
+    const cDirLink = path.join(r6Ws, 'contract', 'r6_p1_4_dirlink.v1.md');
+    fs.writeFileSync(cDirLink, mkR6Contract('`ideas/topic-c/verdict-idea_01.md` (`go`)'), 'utf8');
+    let dirLinked = false;
+    try {
+      fs.symlinkSync(
+        path.join(r6Ws, 'ideas', 'topic-b', 'briefs'),
+        topicCBriefsLink,
+        process.platform === 'win32' ? 'junction' : 'dir',
+      );
+      dirLinked = true;
+    } catch { dirLinked = false; }
+    if (dirLinked) {
+      const rDirLink = wf.checkContractFile(cDirLink, { rootDir: r6Ws });
+      assert.equal(rDirLink.rc, 1, 'R6 P1-4：briefs/ 目录软链指向另一课题时，仅填 verdict 必须被拦截退 1');
+      assert.ok(rDirLink.stderr.includes('真实路径不属同一课题目录或工单编号不匹配'), rDirLink.stderr);
+      // 即使 verdict 不含 brief_sha，只要存在指向另一课题的隐式兄弟工单也必须拦截
+      fs.writeFileSync(topicCVerdict, '# 裁决\n决定: go\n', 'utf8');
+      const rDirLinkNoSha = wf.checkContractFile(cDirLink, { rootDir: r6Ws });
+      assert.equal(rDirLinkNoSha.rc, 1, 'R6 P1-4：无 brief_sha 时 briefs/ 目录软链指向另一课题同样必须被拦截');
+      assert.ok(rDirLinkNoSha.stderr.includes('真实路径不属同一课题目录或工单编号不匹配'), rDirLinkNoSha.stderr);
+      fs.rmSync(topicCBriefsLink, { recursive: true, force: true });
+    }
+
+    // (1b) 文件符号链接（跨课题 + 跨 ID）实盘测试；Windows 无 file symlink 权限时优雅探测并用确定性 realpath 测试保底覆盖
+    const topicAVerdict = path.join(r6Ws, 'ideas', 'topic-a', 'verdict-idea_01.md');
+    const topicABrief1 = path.join(r6Ws, 'ideas', 'topic-a', 'briefs', 'idea_01.md');
+    const cFileLink = path.join(r6Ws, 'contract', 'r6_p1_4_filelink.v1.md');
+    fs.writeFileSync(cFileLink, mkR6Contract('`ideas/topic-a/verdict-idea_01.md` (`go`)'), 'utf8');
+    let fileSymlinkSupported = false;
+    try {
+      fs.symlinkSync(briefB1Path, topicABrief1, 'file');
+      fileSymlinkSupported = true;
+    } catch { fileSymlinkSupported = false; }
+    if (fileSymlinkSupported) {
+      // 跨课题文件软链 + 匹配 brief_sha → 拦截
+      fs.writeFileSync(topicAVerdict, '# 裁决\n决定: go\nbrief_sha: ' + briefB1Sha + '\n', 'utf8');
+      const rCrossTopicFile = wf.checkContractFile(cFileLink, { rootDir: r6Ws });
+      assert.equal(rCrossTopicFile.rc, 1, 'R6 P1-4：briefs/idea_01.md 为跨课题文件软链时必须拦截退 1');
+      assert.ok(rCrossTopicFile.stderr.includes('真实路径不属同一课题目录或工单编号不匹配'), rCrossTopicFile.stderr);
+      fs.unlinkSync(topicABrief1);
+
+      // 同课题跨 ID 文件软链（briefs/idea_01.md -> briefs/idea_02.md）+ 匹配 brief_sha → 拦截
+      fs.symlinkSync(briefA2Path, topicABrief1, 'file');
+      fs.writeFileSync(topicAVerdict, '# 裁决\n决定: go\nbrief_sha: ' + briefA2Sha + '\n', 'utf8');
+      const rCrossIdFile = wf.checkContractFile(cFileLink, { rootDir: r6Ws });
+      assert.equal(rCrossIdFile.rc, 1, 'R6 P1-4：briefs/idea_01.md 指向同课题 idea_02.md 时必须拦截退 1');
+      assert.ok(rCrossIdFile.stderr.includes('真实路径不属同一课题目录或工单编号不匹配'), rCrossIdFile.stderr);
+      fs.unlinkSync(topicABrief1);
+    } else {
+      // 无 file symlink 权限环境（如未开开发者模式的 Windows）：确定性校验跨课题与跨 ID 真实路径失配分支
+      fs.writeFileSync(topicABrief1, briefA2Text, 'utf8');
+      fs.writeFileSync(topicAVerdict, '# 裁决\n决定: go\nbrief_sha: ' + briefA2Sha + '\n', 'utf8');
+      const origRealpath = fs.realpathSync;
+      try {
+        fs.realpathSync = (p, ...rest) => {
+          if (path.resolve(String(p)) === path.resolve(topicABrief1)) {
+            return origRealpath.call(fs, briefA2Path, ...rest);
+          }
+          return origRealpath.call(fs, p, ...rest);
+        };
+        const rSimCrossId = wf.checkContractFile(cFileLink, { rootDir: r6Ws });
+        assert.equal(rSimCrossId.rc, 1, 'R6 P1-4（确定性）：隐式兄弟工单真实路径指向 idea_02.md 必须拦截退 1');
+        assert.ok(rSimCrossId.stderr.includes('真实路径不属同一课题目录或工单编号不匹配'), rSimCrossId.stderr);
+
+        fs.writeFileSync(topicAVerdict, '# 裁决\n决定: go\nbrief_sha: ' + briefB1Sha + '\n', 'utf8');
+        fs.realpathSync = (p, ...rest) => {
+          if (path.resolve(String(p)) === path.resolve(topicABrief1)) {
+            return origRealpath.call(fs, briefB1Path, ...rest);
+          }
+          return origRealpath.call(fs, p, ...rest);
+        };
+        const rSimCrossTopic = wf.checkContractFile(cFileLink, { rootDir: r6Ws });
+        assert.equal(rSimCrossTopic.rc, 1, 'R6 P1-4（确定性）：隐式兄弟工单真实路径指向另一课题必须拦截退 1');
+        assert.ok(rSimCrossTopic.stderr.includes('真实路径不属同一课题目录或工单编号不匹配'), rSimCrossTopic.stderr);
+      } finally {
+        fs.realpathSync = origRealpath;
+        try { fs.unlinkSync(topicABrief1); } catch { /* ignore */ }
+      }
+    }
+
+    // (1c) 契约 #2 回归保护：无 brief_sha 且无兄弟工单的纯手写/历史归档 CLI 裁决仍允许通过；真实同课题同 ID 兄弟工单也正常通过
+    fs.writeFileSync(path.join(r6Ws, 'ideas', 'topic-legacy', 'verdict-idea_99.md'), '# 历史裁决\n决定: go\n', 'utf8');
+    const cLegacyOnly = path.join(r6Ws, 'contract', 'r6_p1_4_legacy.v1.md');
+    fs.writeFileSync(cLegacyOnly, mkR6Contract('`ideas/topic-legacy/verdict-idea_99.md` (`go`)'), 'utf8');
+    assert.equal(wf.checkContractFile(cLegacyOnly, { rootDir: r6Ws }).rc, 0, 'R6 P1-4：无 brief_sha 的纯手写/历史归档裁决必须继续放行');
+
+    fs.writeFileSync(path.join(r6Ws, 'ideas', 'topic-b', 'verdict-idea_01.md'), '# 裁决\n决定: go\nbrief_sha: ' + briefB1Sha + '\n', 'utf8');
+    const cTopicBOk = path.join(r6Ws, 'contract', 'r6_p1_4_ok.v1.md');
+    fs.writeFileSync(cTopicBOk, mkR6Contract('`ideas/topic-b/verdict-idea_01.md` (`go`)'), 'utf8');
+    assert.equal(wf.checkContractFile(cTopicBOk, { rootDir: r6Ws }).rc, 0, 'R6 P1-4：真实同课题同 ID 兄弟工单且 brief_sha 匹配应正常放行');
+
+    // ── 2) Codex P2-1 + Auditor P2-1: assemblePaperPool(dry:false) 目录不存在返 rc=2 不建目录/锁；路径为普通文件返 rc=3 ──
+    const missingCardsDir = path.join(r6Ws, 'papers', 'no-such-cards');
+    const rMissingPool = wf.assemblePaperPool(r6Ws, {
+      cardsDir: 'papers/no-such-cards',
+      outFile: 'papers/no-such-cards/_pool.md',
+      dry: false,
+    });
+    assert.equal(rMissingPool.ok, false);
+    assert.equal(rMissingPool.rc, 2, 'R6 P2-1：cardsDir 不存在时 dry=false 必须直接返回 rc=2');
+    assert.ok(rMissingPool.stderr.includes('目录不存在'), rMissingPool.stderr);
+    assert.equal(fs.existsSync(missingCardsDir), false, 'R6 P2-1：cardsDir 不存在时严禁创建目录或 .cards.lock');
+
+    const fileAsCardsDir = path.join(r6Ws, 'papers', 'cards-is-file');
+    fs.writeFileSync(fileAsCardsDir, 'not a dir\n', 'utf8');
+    const rFileCards = wf.assemblePaperPool(r6Ws, {
+      cardsDir: 'papers/cards-is-file',
+      outFile: 'papers/_pool_filetest.md',
+      dry: false,
+    });
+    assert.equal(rFileCards.ok, false);
+    assert.equal(rFileCards.rc, 3, 'R6 P2-1：cardsDir 为普通文件时 dry=false 必须直接返回 rc=3');
+    assert.ok(rFileCards.stderr.includes('不是目录'), rFileCards.stderr);
+
+    // ── 3) Codex P2-2: pool --out 指向 .cards.lock 或其辅助文件在真实与 --dry 均退 2，不破坏现有 .cards.lock 且不移动坏卡 ──
+    const p22CardsDir = path.join(r6Ws, 'papers', 'cards');
+    const validCardBody = (pid) => [
+      '```yaml',
+      'paper_id: ' + pid,
+      'title: "Round 6 Pool Guard Verification Paper"',
+      'venue: ICLR',
+      'code_url: none',
+      'abstract_zh: "用于验证文献池拼装锁文件防护与同名输出路径边界的合格文献卡。"',
+      'intro_key: "避免输出文件覆写目录锁或跨目录同名冲突。"',
+      'relevance: "直接回归验证 Round-6 P2-2 与 Auditor P2-2 修复。"',
+      '```',
+      '',
+    ].join('\n');
+    fs.writeFileSync(path.join(p22CardsDir, 'good-r6.md'), validCardBody('good-r6'), 'utf8');
+    const badCardPath = path.join(p22CardsDir, 'bad-r6.md');
+    fs.writeFileSync(badCardPath, 'not a yaml card\n', 'utf8');
+    const existingLockPath = path.join(p22CardsDir, '.cards.lock');
+    fs.writeFileSync(existingLockPath, 'EXISTING_LOCK_SENTINEL\n', 'utf8');
+
+    const forbiddenLockOuts = [
+      'papers/cards/.cards.lock',
+      'papers/cards/.cards.lock.claim',
+      'papers/cards/.cards.lock.init.x',
+    ];
+    if (process.platform === 'win32') {
+      forbiddenLockOuts.push('PAPERS/CARDS/.CARDS.LOCK');
+    }
+    for (const outCandidate of forbiddenLockOuts) {
+      for (const dryMode of [false, true]) {
+        const resLockOut = wf.assemblePaperPool(r6Ws, {
+          cardsDir: 'papers/cards',
+          outFile: outCandidate,
+          dry: dryMode,
+        });
+        assert.equal(resLockOut.ok, false, 'R6 P2-2：outFile=' + outCandidate + ' (dry=' + dryMode + ') 必须失败');
+        assert.equal(resLockOut.rc, 2, 'R6 P2-2：outFile=' + outCandidate + ' (dry=' + dryMode + ') 必须退 2');
+        assert.ok(resLockOut.stderr.includes('outFile 不能指向文献卡目录锁或其辅助文件'), resLockOut.stderr);
+        assert.equal(fs.readFileSync(existingLockPath, 'utf8'), 'EXISTING_LOCK_SENTINEL\n', 'R6 P2-2：严禁破坏现有 .cards.lock');
+        assert.equal(fs.existsSync(badCardPath), true, 'R6 P2-2：被拒的锁重叠 --out 绝不得提前移动坏卡');
+        assert.equal(fs.existsSync(path.join(p22CardsDir, 'rejected')), false, 'R6 P2-2：被拒时绝不得创建 rejected/');
+      }
+    }
+
+    // 通过目录软链/联接别名绕道指向 .cards.lock.claim 也必须被规范化真实路径拦截
+    const cardsAliasLink = path.join(r6Ws, 'papers', 'cards-alias');
+    let aliasLinked = false;
+    try {
+      fs.symlinkSync(p22CardsDir, cardsAliasLink, process.platform === 'win32' ? 'junction' : 'dir');
+      aliasLinked = true;
+    } catch { aliasLinked = false; }
+    if (aliasLinked) {
+      for (const dryMode of [false, true]) {
+        const resAlias = wf.assemblePaperPool(r6Ws, {
+          cardsDir: 'papers/cards',
+          outFile: 'papers/cards-alias/.cards.lock.claim',
+          dry: dryMode,
+        });
+        assert.equal(resAlias.rc, 2, 'R6 P2-2：经目录别名绕道指向 .cards.lock.claim 同样必须退 2');
+        assert.equal(fs.readFileSync(existingLockPath, 'utf8'), 'EXISTING_LOCK_SENTINEL\n');
+        assert.equal(fs.existsSync(badCardPath), true);
+      }
+      fs.rmSync(cardsAliasLink, { recursive: true, force: true });
+    }
+    fs.unlinkSync(existingLockPath);
+
+    // ── 4) Auditor P2-2: pool --out reports/same-name.md 不会跳过 papers/cards/same-name.md ──
+    const sameNameDir = path.join(r6Ws, 'papers', 'same-name-cards');
+    fs.mkdirSync(sameNameDir, { recursive: true });
+    fs.writeFileSync(path.join(sameNameDir, 'same-name.md'), validCardBody('same-name'), 'utf8');
+    const rSameNameCrossDir = wf.assemblePaperPool(r6Ws, {
+      cardsDir: 'papers/same-name-cards',
+      outFile: 'reports/same-name.md',
+      dry: false,
+    });
+    assert.equal(rSameNameCrossDir.ok, true, 'Auditor P2-2：输出到不同目录 reports/same-name.md 不得误跳过 papers/same-name-cards/same-name.md：\n' + rSameNameCrossDir.stderr);
+    assert.equal(rSameNameCrossDir.rc, 0);
+    assert.equal(rSameNameCrossDir.validCount, 1);
+    assert.ok(fs.readFileSync(path.join(r6Ws, 'reports', 'same-name.md'), 'utf8').includes('paper_id: same-name'));
+
+    // Codex P2-4：outFile 指向 cardsDir 同目录下已有源文献卡（papers/same-name-cards/same-name.md）时必须拒绝覆盖（rc=2）并保持源卡完好
+    const origSameNameBody = fs.readFileSync(path.join(sameNameDir, 'same-name.md'), 'utf8');
+    fs.writeFileSync(path.join(sameNameDir, 'other-card.md'), validCardBody('other-card'), 'utf8');
+    const sameNameBadCard = path.join(sameNameDir, 'temp-bad-card.md');
+    fs.writeFileSync(sameNameBadCard, 'not a valid card\n', 'utf8');
+    for (const dryMode of [true, false]) {
+      const rRefuseOverwrite = wf.assemblePaperPool(r6Ws, {
+        cardsDir: 'papers/same-name-cards',
+        outFile: 'papers/same-name-cards/same-name.md',
+        dry: dryMode,
+      });
+      assert.equal(rRefuseOverwrite.ok, false, 'Codex P2-4：outFile 指向源文献卡时 (dry=' + dryMode + ') 必须拒绝');
+      assert.equal(rRefuseOverwrite.rc, 2, 'Codex P2-4：outFile 指向源文献卡时 (dry=' + dryMode + ') 必须退 2');
+      assert.ok(rRefuseOverwrite.stderr.includes('源文献卡'), 'Codex P2-4：拒绝信息应说明目标为现有源文献卡：\n' + rRefuseOverwrite.stderr);
+      assert.equal(fs.readFileSync(path.join(sameNameDir, 'same-name.md'), 'utf8'), origSameNameBody, 'Codex P2-4：被拒时源卡 same-name.md 必须完全保持原样');
+      assert.equal(fs.existsSync(sameNameBadCard), true, 'Codex P2-4：被拒时不得提前移动其它坏卡');
+      assert.equal(fs.existsSync(path.join(sameNameDir, 'rejected')), false, 'Codex P2-4：被拒时不得创建 rejected/');
+    }
+
+    // Codex R7 P2-4：cardsDir 内不含 paper_id: 的残缺卡或笔记文件（非空且无 _pool 头）同样必须拒绝覆盖并保持原样
+    const malformedNoIdPath = path.join(sameNameDir, 'malformed-no-id.md');
+    const malformedNoIdBody = '# draft card missing yaml header\ntitle: "Unfinished Note"\n';
+    fs.writeFileSync(malformedNoIdPath, malformedNoIdBody, 'utf8');
+    for (const dryMode of [true, false]) {
+      const rRefuseMalformed = wf.assemblePaperPool(r6Ws, {
+        cardsDir: 'papers/same-name-cards',
+        outFile: 'papers/same-name-cards/malformed-no-id.md',
+        dry: dryMode,
+      });
+      assert.equal(rRefuseMalformed.ok, false, 'Codex R7 P2-4：outFile 指向无 paper_id 的残缺卡时 (dry=' + dryMode + ') 必须拒绝');
+      assert.equal(rRefuseMalformed.rc, 2, 'Codex R7 P2-4：outFile 指向无 paper_id 的残缺卡时 (dry=' + dryMode + ') 必须退 2');
+      assert.ok(rRefuseMalformed.stderr.includes('源文献卡或非池文件'), 'Codex R7 P2-4：拒绝信息应说明目标为源文献卡或非池文件：\n' + rRefuseMalformed.stderr);
+      assert.equal(fs.readFileSync(malformedNoIdPath, 'utf8'), malformedNoIdBody, 'Codex R7 P2-4：被拒时 malformed-no-id.md 内容必须完好');
+      assert.equal(fs.existsSync(sameNameBadCard), true, 'Codex R7 P2-4：被拒时不得提前移动其它坏卡');
+      assert.equal(fs.existsSync(path.join(sameNameDir, 'rejected')), false, 'Codex R7 P2-4：被拒时不得创建 rejected/');
+    }
+    fs.unlinkSync(malformedNoIdPath);
+    fs.unlinkSync(sameNameBadCard);
+
+    // Codex R8 P2-5：(a) cardsDir/rejected/ 子目录内已有隔离件 与 (b) 含 BOM+空白的非零字节文件 均必须拒绝覆盖并保持原样
+    const rejectedSubDir = path.join(sameNameDir, 'rejected');
+    const quarantinedPath = path.join(rejectedSubDir, 'quarantined.md.rejected');
+    const quarantinedBody = 'quarantined broken card evidence\n';
+    fs.mkdirSync(rejectedSubDir, { recursive: true });
+    fs.writeFileSync(quarantinedPath, quarantinedBody, 'utf8');
+    for (const dryMode of [true, false]) {
+      const rRefuseRej = wf.assemblePaperPool(r6Ws, {
+        cardsDir: 'papers/same-name-cards',
+        outFile: 'papers/same-name-cards/rejected/quarantined.md.rejected',
+        dry: dryMode,
+      });
+      assert.equal(rRefuseRej.ok, false, 'Codex R8 P2-5：outFile 指向 rejected/ 下既有文件时 (dry=' + dryMode + ') 必须拒绝');
+      assert.equal(rRefuseRej.rc, 2, 'Codex R8 P2-5：outFile 指向 rejected/ 下既有文件时 (dry=' + dryMode + ') 必须退 2');
+      assert.equal(fs.readFileSync(quarantinedPath, 'utf8'), quarantinedBody, 'Codex R8 P2-5：rejected/ 隔离件内容必须完好');
+    }
+    fs.rmSync(rejectedSubDir, { recursive: true, force: true });
+
+    const bomOnlyPath = path.join(sameNameDir, 'bom-only.md');
+    const bomOnlyBody = '\uFEFF   \n';
+    fs.writeFileSync(bomOnlyPath, bomOnlyBody, 'utf8');
+    for (const dryMode of [true, false]) {
+      const rRefuseBom = wf.assemblePaperPool(r6Ws, {
+        cardsDir: 'papers/same-name-cards',
+        outFile: 'papers/same-name-cards/bom-only.md',
+        dry: dryMode,
+      });
+      assert.equal(rRefuseBom.ok, false, 'Codex R8 P2-5：outFile 指向非零字节 BOM+空白文件时 (dry=' + dryMode + ') 必须拒绝');
+      assert.equal(rRefuseBom.rc, 2, 'Codex R8 P2-5：outFile 指向非零字节 BOM+空白文件时 (dry=' + dryMode + ') 必须退 2');
+      assert.equal(fs.readFileSync(bomOnlyPath, 'utf8'), bomOnlyBody, 'Codex R8 P2-5：bom-only.md 原字节内容必须完好');
+    }
+    fs.unlinkSync(bomOnlyPath);
+
+    // Codex R9 #7：--out 指向尚未存在的 rejected/<bad>.rejected 路径时，须在扫描/隔离前无条件退 2，防同轮隔离坏卡撞车
+    const r9BadCardPath = path.join(sameNameDir, 'bad-card.md');
+    const r9BadCardBody = 'broken card for r9 rejected collision check\n';
+    const r9UncreatedRejOut = path.join(sameNameDir, 'rejected', 'bad-card.md.rejected');
+    fs.writeFileSync(r9BadCardPath, r9BadCardBody, 'utf8');
+    for (const dryMode of [true, false]) {
+      const rRefuseRejNew = wf.assemblePaperPool(r6Ws, {
+        cardsDir: 'papers/same-name-cards',
+        outFile: 'papers/same-name-cards/rejected/bad-card.md.rejected',
+        dry: dryMode,
+      });
+      assert.equal(rRefuseRejNew.ok, false, 'Codex R9 #7：outFile 指向未创建的 rejected/ 路径时 (dry=' + dryMode + ') 必须拒绝');
+      assert.equal(rRefuseRejNew.rc, 2, 'Codex R9 #7：outFile 指向未创建的 rejected/ 路径时 (dry=' + dryMode + ') 必须退 2');
+      assert.ok(rRefuseRejNew.stderr.includes('rejected/'), 'Codex R9 #7：拒绝信息应说明不得指向 rejected/：\n' + rRefuseRejNew.stderr);
+      assert.equal(fs.existsSync(r9BadCardPath), true, 'Codex R9 #7：被拒时 bad-card.md 必须留在原处不被移动');
+      assert.equal(fs.readFileSync(r9BadCardPath, 'utf8'), r9BadCardBody, 'Codex R9 #7：bad-card.md 内容必须完好');
+      assert.equal(fs.existsSync(r9UncreatedRejOut), false, 'Codex R9 #7：不得在 rejected/ 写入输出文件');
+      assert.equal(fs.existsSync(path.join(sameNameDir, 'rejected')), false, 'Codex R9 #7：被拒时不得创建 rejected/ 目录');
+    }
+    fs.unlinkSync(r9BadCardPath);
+
+    // 对照：同目录下使用独立自定义池文件名（custom-pool.md）—— 首次创建与带 _pool 头部二次重拼均排除自身并合并两张源卡
+    const customPoolRel = 'papers/same-name-cards/custom-pool.md';
+    const customPoolAbs = path.join(sameNameDir, 'custom-pool.md');
+    const rCustomFirst = wf.assemblePaperPool(r6Ws, {
+      cardsDir: 'papers/same-name-cards',
+      outFile: customPoolRel,
+      dry: false,
+    });
+    assert.equal(rCustomFirst.ok, true, 'Codex P2-4：首次创建 custom-pool.md 必须成功：\n' + rCustomFirst.stderr);
+    assert.equal(rCustomFirst.rc, 0);
+    assert.equal(rCustomFirst.validCount, 2, 'Codex P2-4：custom-pool.md 首次创建应合并 same-name.md + other-card.md 共 2 张');
+    const customPoolTxt1 = fs.readFileSync(customPoolAbs, 'utf8');
+    assert.ok(customPoolTxt1.startsWith('<!-- _pool assembled by research-dispatch'), 'Codex P2-4：输出池应带标准 _pool 头');
+    assert.ok(customPoolTxt1.includes('paper_id: same-name') && customPoolTxt1.includes('paper_id: other-card'));
+
+    for (const dryMode of [true, false]) {
+      const rCustomReassemble = wf.assemblePaperPool(r6Ws, {
+        cardsDir: 'papers/same-name-cards',
+        outFile: customPoolRel,
+        dry: dryMode,
+      });
+      assert.equal(rCustomReassemble.ok, true, 'Codex P2-4：已带 _pool 头的 custom-pool.md 二次重拼 (dry=' + dryMode + ') 必须成功：\n' + rCustomReassemble.stderr);
+      assert.equal(rCustomReassemble.rc, 0);
+      assert.equal(rCustomReassemble.validCount, 2, 'Codex P2-4：二次重拼必须排除 custom-pool.md 自身，仍计 2 张有效源卡');
+    }
+    const customPoolTxt2 = fs.readFileSync(customPoolAbs, 'utf8');
+    assert.ok(customPoolTxt2.includes('paper_id: same-name') && customPoolTxt2.includes('paper_id: other-card'));
+
+    // ── 5) Auditor P2-4: dispatch --help USAGE 包含补齐的全部 CLI 标志 ──
+    const rHelp = runCli(r6Ws, ['--help']);
+    assert.equal(rHelp.rc, 0);
+    for (const flagSnippet of [
+      '--out <file>',
+      '--effort <lv>',
+      '--no-baseline',
+      '--use-dead-ends',
+      '--calibration',
+      '--max-stale <sec>',
+      '--re-record --reason <text>] [--json]',
+    ]) {
+      assert.ok(rHelp.stdout.includes(flagSnippet), 'Auditor P2-4：USAGE 应包含 ' + flagSnippet);
+    }
+
+    // ── 6) Auditor P2-4 (R7): summarizeTopic 顶部「待裁决」计数须包含 brief_sha 漂移的「旧版已过期」，与 scanPendingVerdicts 一致 ──
+    const staleTopic = 'stale-verdict-cnt';
+    const stBriefs = path.join(r6Ws, 'ideas', staleTopic, 'briefs');
+    const stCards = path.join(r6Ws, 'ideas', staleTopic, 'cards');
+    fs.mkdirSync(stBriefs, { recursive: true });
+    fs.mkdirSync(stCards, { recursive: true });
+    const mkStaleCase = (id) => {
+      const briefTxt = '<!-- meta role=brief idea=' + id + ' -->\n### Baseline\nAcc 80%\n### Idea\n**ID**: ' + id + '\n**一句话**: 校验 ' + id + '\n';
+      const briefSha = crypto.createHash('sha256').update(briefTxt.replace(/\r\n/g, '\n'), 'utf8').digest('hex').slice(0, 12);
+      const cardTxt = [
+        '<!-- meta backend=codex brief=ideas/' + staleTopic + '/briefs/' + id + '.md sha=' + briefSha + ' model=gpt-5 ts=2026-04-01T00:00:00Z -->',
+        '```yaml',
+        'idea_id: ' + id,
+        'scores:',
+        '  novelty: { score: 4, reason: "创新点明确且差异清晰" }',
+        '  feasibility: { score: 4, reason: "工程改动范围可控" }',
+        '  evidence_strength: { score: 4, reason: "量化预测与判据完备" }',
+        '  significance: { score: 4, reason: "解决核心瓶颈收益高" }',
+        '  impl_cost: { score: 4, reason: "算力与人力成本可控" }',
+        'verdict: go',
+        'confidence: 0.85',
+        'fatal_flaw: none',
+        'summary: "整体方案完整可推进"',
+        '```',
+        '',
+      ].join('\n');
+      const cardSha = crypto.createHash('sha256').update(cardTxt.replace(/\r\n/g, '\n'), 'utf8').digest('hex').slice(0, 12);
+      fs.writeFileSync(path.join(stBriefs, id + '.md'), briefTxt, 'utf8');
+      fs.writeFileSync(path.join(stCards, id + '.codex.md'), cardTxt, 'utf8');
+      fs.writeFileSync(
+        path.join(stCards, id + '.manifest'),
+        '<!-- manifest schema=3 idea=' + id + ' sha=' + briefSha + ' status=OK -->\nvotes: codex\ncard_shas: codex=' + cardSha + '\n',
+        'utf8',
+      );
+      return { briefSha };
+    };
+    mkStaleCase('idea_01');
+    mkStaleCase('idea_02');
+    const c03 = mkStaleCase('idea_03');
+    // idea_01 写入 brief_sha 漂移的旧版裁决（旧版已过期），idea_02 无裁决（待裁决），idea_03 匹配当前 brief_sha（go）
+    fs.writeFileSync(
+      path.join(r6Ws, 'ideas', staleTopic, 'verdict-idea_01.md'),
+      '# 人工裁决\n- brief_sha: 000000000000\n- 决定: go\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(r6Ws, 'ideas', staleTopic, 'verdict-idea_03.md'),
+      '# 人工裁决\n- brief_sha: ' + c03.briefSha + '\n- 决定: go\n',
+      'utf8',
+    );
+    const stSum = val.summarizeTopic(r6Ws, { topic: staleTopic, writeFile: true });
+    const stStatus = val.scanPendingVerdicts(r6Ws, { topic: staleTopic });
+    const stById = new Map(stSum.items.map((x) => [x.rawId, x]));
+    assert.equal(stById.get('idea_01').humanVerdict, '旧版已过期', 'Auditor P2-4：brief_sha 漂移的旧裁决应标为旧版已过期');
+    assert.equal(stById.get('idea_02').humanVerdict, '待裁决');
+    assert.equal(stById.get('idea_03').humanVerdict, 'go');
+    assert.equal(stStatus.pendingCount, 2, 'scanPendingVerdicts 应将旧版已过期与未裁决合计为 2');
+    assert.ok(
+      stSum.markdown.includes('共 **3** 单 · 待裁决 **2** · 已裁决 **1** · 未派工 **0**'),
+      'Auditor P2-4：_summary.md 头部「待裁决」计数必须把旧版已过期计入（与 dispatch status 对齐），实得：\n' + stSum.markdown.split('\n').slice(0, 6).join('\n'),
+    );
+  });
+
+  await ta('S19 [Round-6 Codex #3 回归] pool 默认输出 <cardsDir>/_pool.md / 跨目录非池与锁防覆写 / 跨目录双锁全序串行', async () => {
+    const fl = await import('../lib/file-lock.mjs');
+    const c3Ws = mkTmp('r6-codex3-pool');
+    assert.equal(runCli(c3Ws, ['init', '--topic', 'c3']).rc, 0);
+
+    const defaultCardsDir = path.join(c3Ws, 'papers', 'cards');
+    const defaultPoolPath = path.join(defaultCardsDir, '_pool.md');
+    const defaultPoolSentinel = 'DEFAULT_CARDS_POOL_SENTINEL\n';
+    fs.mkdirSync(defaultCardsDir, { recursive: true });
+    fs.writeFileSync(defaultPoolPath, defaultPoolSentinel, 'utf8');
+
+    const dirA = path.join(c3Ws, 'papers', 'dirA');
+    const dirB = path.join(c3Ws, 'papers', 'dirB');
+    fs.mkdirSync(dirA, { recursive: true });
+    fs.mkdirSync(dirB, { recursive: true });
+
+    const mkValidCard = (pid) => [
+      '```yaml',
+      'paper_id: ' + pid,
+      'title: "Codex #3 Cross-Directory Pool Guard Paper (' + pid + ')"',
+      'venue: ICLR',
+      'code_url: none',
+      'abstract_zh: "用于验证 pool 默认输出路径、跨目录源卡与锁防覆写以及跨目录双锁串行。"',
+      'intro_key: "避免省略 --out 覆盖默认池或跨目录误覆写已有文献卡与锁文件。"',
+      'relevance: "直接回归覆盖 Round-6 Codex #3 全部分支。"',
+      '```',
+      '',
+    ].join('\n');
+
+    fs.writeFileSync(path.join(dirA, 'dira-card.md'), mkValidCard('dira-card'), 'utf8');
+
+    // 1) 省略 --out / outFile 时写入 papers/dirA/_pool.md，绝不触碰 papers/cards/_pool.md
+    const apiDefaultRes = wf.assemblePaperPool(c3Ws, { cardsDir: 'papers/dirA' });
+    assert.equal(apiDefaultRes.ok, true, 'Codex #3：assemblePaperPool 省略 outFile 应成功：\n' + apiDefaultRes.stderr);
+    assert.equal(apiDefaultRes.rc, 0);
+    assert.equal(apiDefaultRes.validCount, 1);
+    const dirAPoolPath = path.join(dirA, '_pool.md');
+    assert.equal(fs.existsSync(dirAPoolPath), true, 'Codex #3：API 省略 outFile 必须写入 papers/dirA/_pool.md');
+    assert.ok(fs.readFileSync(dirAPoolPath, 'utf8').includes('paper_id: dira-card'));
+    assert.equal(fs.readFileSync(defaultPoolPath, 'utf8'), defaultPoolSentinel, 'Codex #3：API 省略 outFile 绝不得触碰 papers/cards/_pool.md');
+
+    fs.unlinkSync(dirAPoolPath);
+    const cliDefaultRes = runCli(c3Ws, ['pool', '--cards', 'papers/dirA']);
+    assert.equal(cliDefaultRes.rc, 0, 'Codex #3：CLI pool --cards papers/dirA 应退 0：\n' + cliDefaultRes.stderr);
+    assert.equal(fs.existsSync(dirAPoolPath), true, 'Codex #3：CLI 省略 --out 必须写入 papers/dirA/_pool.md');
+    assert.ok(fs.readFileSync(dirAPoolPath, 'utf8').includes('paper_id: dira-card'));
+    assert.equal(fs.readFileSync(defaultPoolPath, 'utf8'), defaultPoolSentinel, 'Codex #3：CLI 省略 --out 绝不得触碰 papers/cards/_pool.md');
+    fs.unlinkSync(dirAPoolPath);
+
+    // 2) 跨目录覆盖防护：目标目录已有源卡、已存在目录、非池 _pool.md 在 dry=true/false 与 CLI 均退 2，且不提前隔离 dirA 坏卡
+    const dirABadPath = path.join(dirA, 'dira-bad.md');
+    fs.writeFileSync(dirABadPath, 'invalid card in dirA\n', 'utf8');
+    const dirBExistingCard = path.join(dirB, 'existing-card.md');
+    const dirBExistingBody = mkValidCard('existing-card');
+    fs.writeFileSync(dirBExistingCard, dirBExistingBody, 'utf8');
+
+    for (const dryMode of [true, false]) {
+      const rCrossCard = wf.assemblePaperPool(c3Ws, {
+        cardsDir: 'papers/dirA',
+        outFile: 'papers/dirB/existing-card.md',
+        dry: dryMode,
+      });
+      assert.equal(rCrossCard.ok, false, 'Codex #3：跨目录指向现有卡 (dry=' + dryMode + ') 必须失败');
+      assert.equal(rCrossCard.rc, 2, 'Codex #3：跨目录指向现有卡 (dry=' + dryMode + ') 必须退 2');
+      assert.ok(rCrossCard.stderr.includes('源文献卡或非池文件'), rCrossCard.stderr);
+      assert.equal(fs.readFileSync(dirBExistingCard, 'utf8'), dirBExistingBody, 'Codex #3：dirB/existing-card.md 必须完好');
+      assert.equal(fs.existsSync(dirABadPath), true, 'Codex #3：被拒时不得提前隔离 dirA 坏卡');
+      assert.equal(fs.existsSync(path.join(dirA, 'rejected')), false, 'Codex #3：被拒时不得创建 dirA/rejected/');
+
+      const rCrossDir = wf.assemblePaperPool(c3Ws, {
+        cardsDir: 'papers/dirA',
+        outFile: 'papers/dirB',
+        dry: dryMode,
+      });
+      assert.equal(rCrossDir.ok, false);
+      assert.equal(rCrossDir.rc, 2, 'Codex #3：outFile 指向已存在目录 (dry=' + dryMode + ') 必须退 2');
+      assert.equal(fs.existsSync(dirABadPath), true, 'Codex #3：目标为目录被拒时不得提前隔离 dirA 坏卡');
+      assert.equal(fs.existsSync(path.join(dirA, 'rejected')), false);
+    }
+    const rCliCrossCard = runCli(c3Ws, ['pool', '--cards', 'papers/dirA', '--out', 'papers/dirB/existing-card.md']);
+    assert.equal(rCliCrossCard.rc, 2, 'Codex #3：CLI 跨目录覆盖现有卡必须退 2');
+    assert.equal(fs.readFileSync(dirBExistingCard, 'utf8'), dirBExistingBody);
+    assert.equal(fs.existsSync(dirABadPath), true);
+    assert.equal(fs.existsSync(path.join(dirA, 'rejected')), false);
+
+    // 跨目录非池 _pool.md（无 research-dispatch 池头）同样受保护，退 2
+    const dirBNonPoolPath = path.join(dirB, '_pool.md');
+    const dirBNonPoolBody = '# hand-written non-pool notes\n';
+    fs.writeFileSync(dirBNonPoolPath, dirBNonPoolBody, 'utf8');
+    for (const dryMode of [true, false]) {
+      const rCrossNonPool = wf.assemblePaperPool(c3Ws, {
+        cardsDir: 'papers/dirA',
+        outFile: 'papers/dirB/_pool.md',
+        dry: dryMode,
+      });
+      assert.equal(rCrossNonPool.rc, 2, 'Codex #3：跨目录非池 _pool.md (dry=' + dryMode + ') 必须退 2');
+      assert.equal(fs.readFileSync(dirBNonPoolPath, 'utf8'), dirBNonPoolBody);
+      assert.equal(fs.existsSync(dirABadPath), true);
+    }
+    fs.unlinkSync(dirBNonPoolPath);
+
+    // 3) 跨目录锁文件与辅助锁文件防护（dry=true/false 均退 2，dirB/.cards.lock 完好且不隔离 dirA 坏卡）
+    const dirBLockPath = path.join(dirB, '.cards.lock');
+    const dirBLockSentinel = 'DIRB_LOCK_SENTINEL\n';
+    fs.writeFileSync(dirBLockPath, dirBLockSentinel, 'utf8');
+    const crossLockOuts = [
+      'papers/dirB/.cards.lock',
+      'papers/dirB/.cards.lock.claim',
+      'papers/dirB/.cards.lock/nested.md',
+    ];
+    if (process.platform === 'win32') {
+      crossLockOuts.push('papers/dirB/.CARDS.LOCK');
+      crossLockOuts.push('papers/dirB/.CARDS.LOCK.CLAIM');
+    }
+    for (const lockOut of crossLockOuts) {
+      for (const dryMode of [true, false]) {
+        const rLock = wf.assemblePaperPool(c3Ws, {
+          cardsDir: 'papers/dirA',
+          outFile: lockOut,
+          dry: dryMode,
+        });
+        assert.equal(rLock.ok, false, 'Codex #3：跨目录锁目标 ' + lockOut + ' (dry=' + dryMode + ') 必须失败');
+        assert.equal(rLock.rc, 2, 'Codex #3：跨目录锁目标 ' + lockOut + ' (dry=' + dryMode + ') 必须退 2');
+        assert.ok(rLock.stderr.includes('outFile 不能指向文献卡目录锁或其辅助文件'), rLock.stderr);
+        assert.equal(fs.readFileSync(dirBLockPath, 'utf8'), dirBLockSentinel, 'Codex #3：dirB/.cards.lock 原内容必须完好');
+        assert.equal(fs.existsSync(dirABadPath), true, 'Codex #3：锁路径被拒时不得提前隔离 dirA 坏卡');
+        assert.equal(fs.existsSync(path.join(dirA, 'rejected')), false);
+      }
+    }
+    fs.unlinkSync(dirBLockPath);
+    fs.unlinkSync(dirABadPath);
+
+    // 4) 跨目录双锁全序串行：父进程持 papers/dirB/.cards.lock 时子进程阻塞，释放后立即写池成功且两目录零锁残留
+    const acqB = fl.acquireExclusiveLock(dirBLockPath);
+    assert.equal(acqB.ok, true, 'Codex #3：父进程获取 dirB/.cards.lock 应成功');
+    let releasedB = false;
+    const releaseB = () => {
+      if (releasedB) return;
+      releasedB = true;
+      fl.releaseExclusiveLock(dirBLockPath, acqB.nonce);
+    };
+    try {
+      const child = spawn(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          [
+            'import { assemblePaperPool } from ' + JSON.stringify(pathToFileURL(path.join(SRC, 'lib', 'workflow.mjs')).href) + ';',
+            'process.stdout.write("READY\\n");',
+            'const res = assemblePaperPool(' + JSON.stringify(c3Ws) + ', { cardsDir: "papers/dirA", outFile: "papers/dirB/_pool.md", dry: false });',
+            'process.stdout.write("RESULT:" + JSON.stringify(res) + "\\n");',
+          ].join('\n'),
+        ],
+        { cwd: c3Ws, env: cleanEnv(c3Ws), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] },
+      );
+      let cOut = '';
+      let cErr = '';
+      let cExited = false;
+      let readyResolve;
+      const readyPromise = new Promise((resolve) => { readyResolve = resolve; });
+      const exitPromise = new Promise((resolve) => {
+        child.on('close', (code) => {
+          cExited = true;
+          resolve(code);
+        });
+      });
+      child.stdout.setEncoding('utf8');
+      child.stderr.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => {
+        cOut += chunk;
+        if (cOut.includes('READY\n')) readyResolve();
+      });
+      child.stderr.on('data', (chunk) => { cErr += chunk; });
+
+      await Promise.race([
+        readyPromise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('跨目录双锁子进程启动超时：' + cErr)), 10000)),
+      ]);
+      await new Promise((r) => setTimeout(r, 250));
+      assert.equal(cExited, false, 'Codex #3：持有 dirB/.cards.lock 期间跨目录 assemblePaperPool 必须阻塞等待');
+      assert.equal(fs.existsSync(path.join(dirB, '_pool.md')), false, 'Codex #3：持锁期间绝不得提前写入 dirB/_pool.md');
+
+      releaseB();
+      const cCode = await Promise.race([
+        exitPromise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('释放 dirB/.cards.lock 后子进程未完成：' + cErr)), 10000)),
+      ]);
+      assert.equal(cCode, 0, 'Codex #3：解锁后跨目录子进程应退 0，stderr=' + cErr);
+      const resLine = cOut.split(/\r?\n/).find((l) => l.startsWith('RESULT:'));
+      assert.ok(resLine, 'Codex #3：子进程应输出 RESULT JSON，实得：' + cOut);
+      const crossPoolRes = JSON.parse(resLine.slice('RESULT:'.length));
+      assert.equal(crossPoolRes.ok, true, 'Codex #3：解锁后跨目录写池应成功：' + JSON.stringify(crossPoolRes));
+      assert.equal(crossPoolRes.rc, 0);
+      assert.equal(crossPoolRes.validCount, 1);
+      const dirBPoolTxt = fs.readFileSync(path.join(dirB, '_pool.md'), 'utf8');
+      assert.ok(dirBPoolTxt.startsWith('<!-- _pool assembled by research-dispatch'));
+      assert.ok(dirBPoolTxt.includes('paper_id: dira-card'));
+      assert.equal(fs.existsSync(path.join(dirA, '.cards.lock')), false, 'Codex #3：dirA 不得残留 .cards.lock');
+      assert.equal(fs.existsSync(dirBLockPath), false, 'Codex #3：dirB 不得残留 .cards.lock');
+
+      // 带标准 _pool 头的跨目录 _pool.md 二次重拼应放行且零锁残留
+      const rCrossReassemble = wf.assemblePaperPool(c3Ws, {
+        cardsDir: 'papers/dirA',
+        outFile: 'papers/dirB/_pool.md',
+        dry: false,
+      });
+      assert.equal(rCrossReassemble.ok, true, 'Codex #3：带 _pool 头的跨目录池文件二次重拼应成功：\n' + rCrossReassemble.stderr);
+      assert.equal(rCrossReassemble.rc, 0);
+      assert.equal(fs.existsSync(path.join(dirA, '.cards.lock')), false);
+      assert.equal(fs.existsSync(dirBLockPath), false);
+    } finally {
+      releaseB();
+    }
   });
 
 } finally {

@@ -7,7 +7,7 @@
 ## §0 元信息
 
 - **exp_id**: `<exp_id>`
-- **关联工单与裁决**: `ideas/<topic>/briefs/<idea_id>.md` / `ideas/<topic>/verdict-<idea_id>.md` (`KEEP`)
+- **关联工单与裁决**: `ideas/<topic>/briefs/<idea_id>.md` / `ideas/<topic>/verdict-<idea_id>.md` (`go`)
 - **baseline**: `baselines/<baseline_name>`
 - **数据集与 split**: `<dataset_name> (<train_split> / <eval_split>, N=<count>)`
 - **冻结日期**: `YYYY-MM-DD`

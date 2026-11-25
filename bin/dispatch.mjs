@@ -143,7 +143,7 @@ function parseCliFlags(args, { booleans = [], strings = [] } = {}) {
       if (inlineVal !== null) {
         flags[key] = inlineVal;
       } else {
-        if (i + 1 >= args.length) {
+        if (i + 1 >= args.length || String(args[i + 1]).startsWith('--')) {
           return { ok: false, pos, flags, error: '选项 --' + key + ' 缺少参数值' };
         }
         flags[key] = String(args[++i]);
@@ -197,26 +197,29 @@ const USAGE = [
   '',
   '  全链路科研流水线（S0 → S6）：',
   '    scout <调研方向> [篇数=5] [--cards <dir>]    [S0] 派工文献调研（LaTeX/Markdown 优先），逐张校验文献卡',
-  '          [--agent <seat[:model]>] [--pool] [--dry]',
+  '          [--out <file>] [--agent <seat[:model]>] [--effort <lv>] [--pool] [--force] [--dry]',
   '    check-paper <card.md> [--json]               [S0] 校验单张文献卡 YAML 结构与必填字段',
   '    pool [--cards <dir>] [--out <file>] [--dry]  [S0] 汇总合格文献卡生成 _pool.md（坏卡移入 rejected/）',
   '    repro-watch <baseline_dir> [--log <file>]    [S1] 校验基线数据哈希与复现训练日志心跳',
+  '                [--max-stale <sec>] [--json]',
   '    diverge <方向> [条数] [--topic <slug>]       [S2] 调用选定 Agent 结合文献池、基线与可选 dead-ends.md 发散候选',
-  '            [--baseline <dir>] [--pool <file>] [--dead-ends <file> | --no-dead-ends] [--agent <seat[:model]>] [--dry]',
+  '            [--baseline <dir> | --no-baseline] [--pool <file>]',
+  '            [--dead-ends <file> | --use-dead-ends | --no-dead-ends] [--agent <seat[:model]>] [--effort <lv>] [--dry]',
   '    briefs <raw.md> [--topic <slug>]             [S3] 校验溯源与单条自包含性，拆分为盲审工单',
   '           [--baseline <dir>] [--out <dir>] [--force] [--allow-reanchor]',
   '    plan <工单> [--review <spec>]                [S4] 免费打印本轮评审计划（JSON），不调用任何模型',
-  '    run <工单> [--dry] [--review <spec>]         [S4] 仓外临时目录隔离跑完整一轮多 Agent 盲审落卡',
+  '    run <工单> [--dry] [--calibration]           [S4] 仓外临时目录隔离跑完整一轮多 Agent 盲审落卡',
+  '        [--review <spec>]',
   '    summary [--topic <slug>] [--out <file>]      [S4] 生成跨工单各票裁决、五维均分排序与核心理由对比总表 _summary.md',
   '            [--sort rank|id] [--no-write] [--json]',
   '    status [--topic <slug>] [--json]             [S5] 盘点待人工写 verdict-<id>.md 或未派工的工单',
   '    novelty <工单路径或ID> [--topic <slug>]      [S4.5] 推式单单隔离派工前置查重并自动运行 check-novelty 闸门',
-  '            [--pool <file>] [--out <file>] [--agent <seat[:model]>] [--dry]',
+  '            [--pool <file>] [--out <file>] [--agent <seat[:model]>] [--effort <lv>] [--dry]',
   '    check-novelty <report.md> [--json]           [S4.5] 校验入围候选的前置新颖度查重报告',
   '    pilot-stats <armA> <armB>                    [S4.5] 计算 Pilot 双臂配对准确率、2σ MDE 与合规子集偏差',
   '                [--compliant-field <k>] [--json]',
   '    check-contract <contract.md> [--record]      [S6] 校验实验与消融契约并写入 5 列 CHANGELOG.md 哈希冻结',
-  '                   [--re-record --reason <text>]',
+  '                   [--re-record --reason <text>] [--json]',
   '',
   '  底层诊断与模型工具：',
   '    seats | review-models | stages | stage-exec <scout|diverge|review|novelty> | stage-model <scout|diverge|review|novelty>',
@@ -475,7 +478,7 @@ export async function main(argv) {
   // ── 4) scout / check-paper / pool (S0) ──────────────────────────────────
   if (cmd === 'scout') {
     const p = parseCliFlags(rest, {
-      booleans: ['pool', 'dry'],
+      booleans: ['pool', 'dry', 'force'],
       strings: ['cards', 'out', 'agent', 'effort'],
     });
     if (!p.ok) {
@@ -483,7 +486,7 @@ export async function main(argv) {
       return 1;
     }
     if (p.pos.length === 0) {
-      process.stderr.write('用法: dispatch.mjs scout <调研方向> [篇数=5] [--cards <dir>] [--agent <seat[:model][@effort]>] [--effort <level>] [--pool] [--dry]\n');
+      process.stderr.write('用法: dispatch.mjs scout <调研方向> [篇数=5] [--cards <dir>] [--agent <seat[:model][@effort]>] [--effort <level>] [--pool] [--force] [--dry]\n');
       return 1;
     }
     if (p.pos.length > 2) {
@@ -499,6 +502,7 @@ export async function main(argv) {
       agent: p.flags.agent,
       effort: p.flags.effort,
       assemblePool: Boolean(p.flags.pool),
+      force: Boolean(p.flags.force),
       dry: Boolean(p.flags.dry),
     });
   }
@@ -534,9 +538,10 @@ export async function main(argv) {
       process.stderr.write('✗ ' + p.error + '\n');
       return 1;
     }
+    const cardsDirArg = p.flags.cards || 'papers/cards';
     const res = assemblePaperPool(root, {
-      cardsDir: p.flags.cards || 'papers/cards',
-      outFile: p.flags.out || 'papers/cards/_pool.md',
+      cardsDir: cardsDirArg,
+      outFile: p.flags.out || undefined,
       dry: Boolean(p.flags.dry),
     });
     const rc = res.rc !== undefined ? res.rc : (res.ok ? 0 : 1);
@@ -547,7 +552,8 @@ export async function main(argv) {
     if (res.stdout) process.stdout.write(String(res.stdout).replace(/\n?$/, '\n'));
     if (res.stderr) process.stderr.write(String(res.stderr).replace(/\n?$/, '\n'));
     if (res.ok && !res.stdout) {
-      process.stdout.write('✓ 文献池组装完成: 合格 ' + (res.validCount ?? 0) + ' 张 → ' + (res.outPath || p.flags.out || 'papers/cards/_pool.md') + '\n');
+      const fallbackOut = p.flags.out || path.join(cardsDirArg, '_pool.md').replace(/\\/g, '/');
+      process.stdout.write('✓ 文献池组装完成: 合格 ' + (res.validCount ?? 0) + ' 张 → ' + (res.outPath || fallbackOut) + '\n');
     }
     return rc;
   }

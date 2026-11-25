@@ -595,7 +595,7 @@ try {
     assert.ok(!ovPatchTxt.includes('reasoningEffort'), '不应注入 reasoningEffort: null');
     assert.ok(ovSettingsTxt.includes('model: "glm-5-override"'), ovSettingsTxt);
 
-    // 4) models.dshLiveModel 未设 DSH_PROFILE 时按 headless → 根 cordis.patch.yml → desktop 回退
+    // 4) models.dshLiveModel 默认严格作用域收敛在 headless → 根 cordis.patch.yml（绝不静默串读 desktop）
     const fakeDshHome = path.join(pWs, 'fake-dsh-home');
     fs.mkdirSync(path.join(fakeDshHome, 'profiles', 'desktop'), { recursive: true });
     fs.mkdirSync(path.join(fakeDshHome, 'profiles', 'headless'), { recursive: true });
@@ -607,7 +607,10 @@ try {
       process.env.DSH_HOME = fakeDshHome;
       delete process.env.DSH_PROFILE;
       delete process.env.DSH_SETTINGS;
-      assert.equal(models.dshLiveModel(), 'desk/m-desk');
+      assert.equal(models.dshLiveModel(), '', '默认 headless 严禁静默串读 profiles/desktop/cordis.patch.yml');
+      process.env.DSH_PROFILE = 'desktop';
+      assert.equal(models.dshLiveModel(), 'desk/m-desk', '显式 DSH_PROFILE=desktop 时才读取 desktop 补丁');
+      delete process.env.DSH_PROFILE;
       fs.writeFileSync(path.join(fakeDshHome, 'cordis.patch.yml'), '- id: agent-default-model\n  config:\n    provider: rootp\n    model: m-root\n');
       assert.equal(models.dshLiveModel(), 'rootp/m-root');
       fs.writeFileSync(path.join(fakeDshHome, 'profiles', 'headless', 'cordis.patch.yml'), '- id: agent-default-model\n  config:\n    provider: headp\n    model: m-head\n');
@@ -970,6 +973,7 @@ try {
         codexDir, claudeDir, geminiDir, path.join(agyDir, 'cache'), kimiDir,
         path.join(dshDir, 'storages'),
         path.join(dshDir, 'profiles', 'desktop'),
+        path.join(dshDir, 'profiles', 'headless'),
         path.join(mockGemPkg, 'bundle'),
       ]) {
         fs.mkdirSync(d, { recursive: true });
@@ -1048,12 +1052,43 @@ try {
         'export const SECONDARY_GEMINI_MODEL = "none";',
       ].join('\n'));
 
-      // 5) dsh: settings.yaml 含多层斜杠路由 + storages 裸 enabledModelIds/hiddenModels + cordis.patch.yml llm-pi-ai
+      // 5) dsh: profile 作用域隔离（headless package.json 安装插件 + settings.yaml llm-pi-ai + headless cordis.patch.yml；
+      //    绝不串读 desktop 独占插件/patch 与裸 *-catalog.json 幽灵缓存）
       fs.writeFileSync(path.join(dshDir, 'settings.yaml'), [
+        'llm-pi-ai:',
+        '  providers:',
+        '    settingsprov:',
+        '      apiKey: sk-secret-settings-never-read-999999',
+        '      models:',
+        '        - id: settings-model',
         'agent-default-model:',
         '  provider: magpie',
         '  model: auto/deepseek-v4.1-flash',
       ].join('\n'));
+      fs.writeFileSync(path.join(dshDir, 'profiles', 'headless', 'package.json'), JSON.stringify({
+        name: 'dsh-profile-headless',
+        dependencies: {
+          'dsh-opendesign-go': '^1.0.0',
+          'dsh-connect-workbuddy': '^1.4.0',
+        },
+        dsh: {
+          profile: {
+            bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless', 'dsh-opendesign-go', 'dsh-connect-workbuddy'],
+          },
+        },
+      }, null, 2));
+      fs.writeFileSync(path.join(dshDir, 'profiles', 'desktop', 'package.json'), JSON.stringify({
+        name: 'dsh-profile-desktop',
+        dependencies: {
+          'dsh-antigravity-plugin': '^1.0.0',
+          'dsh-claude-style': '^0.19.0',
+        },
+        dsh: {
+          profile: {
+            bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'dsh-antigravity-plugin', 'dsh-claude-style'],
+          },
+        },
+      }, null, 2));
       fs.writeFileSync(path.join(dshDir, 'storages', 'opendesign-models.json'), JSON.stringify({
         catalogModels: [
           { id: 'deepseek-v4.1-flash' },
@@ -1066,7 +1101,19 @@ try {
       fs.writeFileSync(path.join(dshDir, 'storages', 'workbuddy-models.json'), JSON.stringify({
         enabledModelIds: ['glm-5.3'],
       }));
-      fs.writeFileSync(path.join(dshDir, 'profiles', 'desktop', 'cordis.patch.yml'), [
+      // desktop 独占插件与裸 catalog 缓存（未安装到 headless）
+      fs.writeFileSync(path.join(dshDir, 'storages', 'antigravity-models.json'), JSON.stringify({
+        enabled: true,
+        enabledModelIds: ['desktop-only-antigravity'],
+      }));
+      fs.writeFileSync(path.join(dshDir, 'storages', 'command-code-prod-catalog.json'), JSON.stringify({
+        fetchedAt: Date.now(),
+        models: [
+          { id: 'ghost-command-code-1' },
+          { id: 'ghost-command-code-2' },
+        ],
+      }));
+      fs.writeFileSync(path.join(dshDir, 'profiles', 'headless', 'cordis.patch.yml'), [
         '- id: llm-pi-ai',
         '  enabled: true',
         '  config:',
@@ -1080,6 +1127,15 @@ try {
         '        enabled: false',
         '        models:',
         '          - id: should-not-appear',
+      ].join('\n'));
+      fs.writeFileSync(path.join(dshDir, 'profiles', 'desktop', 'cordis.patch.yml'), [
+        '- id: llm-pi-ai',
+        '  enabled: true',
+        '  config:',
+        '    providers:',
+        '      deskonly:',
+        '        models:',
+        '          - id: desktop-only-llm',
       ].join('\n'));
 
       for (const k of envKeys) delete process.env[k];
@@ -1161,11 +1217,12 @@ try {
         assert.ok(!probed.gemini.models.includes(banned), 'gemini 应过滤非对话模型: ' + banned);
       }
 
-      // dsh 校验：多层斜杠路由补齐 magpie/ 前缀 + storages enabledModelIds 裸名兼容 + llm-pi-ai 合并
+      // dsh 校验：多层斜杠路由补齐 magpie/ 前缀 + settings.yaml llm-pi-ai + headless 已装插件 storages + 过滤 desktop/幽灵 catalog
       assert.equal(models.dshLiveModel(), 'magpie/auto/deepseek-v4.1-flash');
       assert.equal(probed.dsh.defaultModel, 'magpie/auto/deepseek-v4.1-flash');
       for (const m of [
         'magpie/auto/deepseek-v4.1-flash',
+        'settingsprov/settings-model',
         'opendesign/deepseek-v4.1-flash',
         'workbuddy/glm-5.3',
         'magpie/auto/qwen3-coder',
@@ -1176,6 +1233,21 @@ try {
       assert.ok(!probed.dsh.models.includes('opendesign/disabled-model'), '未启用的 catalog 模型应被过滤');
       assert.ok(!probed.dsh.models.includes('opendesign/hidden-model'), 'hiddenModels 应被过滤');
       assert.ok(!probed.dsh.models.includes('disabled-prov/should-not-appear'), '禁用 provider 的模型不应被采集');
+      assert.ok(!probed.dsh.models.includes('deskonly/desktop-only-llm'), 'profiles/desktop/cordis.patch.yml 不得泄漏到 headless');
+      assert.ok(!probed.dsh.models.includes('antigravity/desktop-only-antigravity'), '仅安装在 desktop 的 storages 插件不得泄漏到 headless');
+      assert.ok(!probed.dsh.models.some((m) => m.includes('ghost-command-code')), '裸 *-catalog.json 幽灵缓存不得混入候选模型');
+
+      // settings.yaml 指向 desktop 独占 provider 时，headless 应自动回退至可用模型而不声称该 desktop 插件就绪
+      fs.writeFileSync(path.join(dshDir, 'settings.yaml'), [
+        'agent-default-model:',
+        '  provider: dsh-desktop-only-go',
+        '  model: ghost-v4',
+      ].join('\n'));
+      const fallbackInfo = models.dshLiveModelInfo();
+      assert.equal(fallbackInfo.settingsDefaultUnavailable, true, '应标记 settings.yaml 默认 provider 在 headless 不可用');
+      assert.ok(!fallbackInfo.model.startsWith('dsh-desktop-only-go/'), '不得返回未注册于 headless 的 desktop 默认模型：' + fallbackInfo.model);
+      assert.ok(fallbackInfo.model.startsWith('magpie/') || fallbackInfo.model.startsWith('opendesign/') || fallbackInfo.model.startsWith('workbuddy/'),
+        '应回退到 headless 实际可用模型，实得：' + fallbackInfo.model);
 
       // profilePatchModel 同样支持 provider + 含斜杠 model 且防双拼
       fs.unlinkSync(path.join(dshDir, 'settings.yaml'));
@@ -1543,6 +1615,12 @@ try {
         '              high: high',
         '              max: max',
         '          - id: glm-5.3',
+        '      provB:',
+        '        models:',
+        '          - id: model-b',
+        '            reasoningEfforts:',
+        '              high: high',
+        '              max: max',
       ].join('\n'));
       const dshDir = mkTmp('dsh-out');
       const ovHigh = buildDshModelOverrideFiles(dshDir, '', 'magpie/deepseek-v4.1-flash', 'dsh1', 'high');
@@ -1551,9 +1629,460 @@ try {
       assert.ok(fs.readFileSync(ovXhigh.patchFile, 'utf8').includes('reasoningEffort: "max"'), 'xhigh 映射为声明的 max');
       const ovUnsup = buildDshModelOverrideFiles(dshDir, '', 'magpie/glm-5.3', 'dsh3', 'high');
       assert.ok(!fs.readFileSync(ovUnsup.patchFile, 'utf8').includes('reasoningEffort'), '未声明 reasoningEfforts 的模型安全跳过避免 UNSUPPORTED_REASONING_EFFORT');
+
+      // 回归：settings.yaml 声明 provA 时不得遮蔽 profiles/headless/cordis.patch.yml 中 provB 的 reasoningEfforts，且同名冲突时 settings.yaml 优先
+      fs.writeFileSync(path.join(fakeDsh, 'settings.yaml'), [
+        'llm-pi-ai:',
+        '  providers:',
+        '    provA:',
+        '      models:',
+        '        - id: model-a',
+        '          reasoningEfforts:',
+        '            medium: medium',
+        '    magpie:',
+        '      models:',
+        '        - id: deepseek-v4.1-flash',
+        '          reasoningEfforts:',
+        '            low: low',
+      ].join('\n'));
+      const effProvA = models.readDshModelReasoningEfforts('provA/model-a');
+      assert.equal(effProvA.modelFound, true);
+      assert.deepEqual(effProvA.supportedEfforts, ['medium']);
+      const effPatchStillVisible = models.readDshModelReasoningEfforts('provB/model-b');
+      assert.equal(effPatchStillVisible.modelFound, true, 'settings.yaml 含 provA 时不得遮蔽 headless patch 中的 provB 模型');
+      assert.deepEqual(effPatchStillVisible.supportedEfforts, ['high', 'max'], 'provB 的 reasoningEfforts 不得被 settings.yaml 遮蔽丢弃');
+      const ovProvB = buildDshModelOverrideFiles(dshDir, '', 'provB/model-b', 'dsh-provb', 'high');
+      assert.ok(fs.readFileSync(ovProvB.patchFile, 'utf8').includes('reasoningEffort: "high"'), 'provB 显式 high effort 应正常写入 patch');
+      const effSettingsWins = models.readDshModelReasoningEfforts('magpie/deepseek-v4.1-flash');
+      assert.equal(effSettingsWins.modelFound, true);
+      assert.deepEqual(effSettingsWins.supportedEfforts, ['low'], '同名模型冲突时 settings.yaml 必须覆盖 patch');
     } finally {
       if (prevHomeEff === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prevHomeEff;
       if (prevProfEff === undefined) delete process.env.DSH_PROFILE; else process.env.DSH_PROFILE = prevProfEff;
+    }
+  });
+
+  const cliResolve = await import(pathToFileURL(path.join(SRC, 'lib', 'cli-resolve.mjs')).href);
+  t('v2.3.2 cli-resolve：显式路径/<SEAT>_BIN > PATH > Windows 桌面端受限兜底（含 mtime 选新与隔离开关）', () => {
+    const root = mkTmp('cli-resolve');
+    const pathDir = path.join(root, 'path-bin');
+    const localApp = path.join(root, 'LocalAppData');
+    const progFiles = path.join(root, 'ProgramFiles');
+    const userProf = path.join(root, 'UserProfile');
+    const customDir = path.join(root, 'custom-bin');
+    const electronDir = path.join(root, 'electron-dsh');
+
+    const oldHashDir = path.join(localApp, 'OpenAI', 'Codex', 'bin', '1111aaaa1111aaaa');
+    const newHashDir = path.join(localApp, 'OpenAI', 'Codex', 'bin', '9999ffff9999ffff');
+    const dshLocalBin = path.join(localApp, 'Programs', 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin');
+    const dshProgBin = path.join(progFiles, 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin');
+    const dshExecBin = path.join(electronDir, 'resources', 'runtime', 'cli', 'bin');
+    const agyBin = path.join(localApp, 'agy', 'bin');
+    const localUserBin = path.join(userProf, '.local', 'bin');
+
+    for (const d of [pathDir, oldHashDir, newHashDir, dshLocalBin, dshProgBin, dshExecBin, agyBin, localUserBin, customDir]) {
+      fs.mkdirSync(d, { recursive: true });
+    }
+
+    const oldCodex = path.join(oldHashDir, 'codex.exe');
+    const newCodex = path.join(newHashDir, 'codex.exe');
+    fs.writeFileSync(oldCodex, 'old', 'utf8');
+    fs.writeFileSync(newCodex, 'new', 'utf8');
+    const tOld = new Date(Date.now() - 60000);
+    const tNew = new Date(Date.now() - 1000);
+    fs.utimesSync(oldCodex, tOld, tOld);
+    fs.utimesSync(newCodex, tNew, tNew);
+
+    const pathCodex = path.join(pathDir, 'codex.cmd');
+    fs.writeFileSync(pathCodex, '@echo off\n', 'utf8');
+    const envCodex = path.join(customDir, 'my-codex.exe');
+    fs.writeFileSync(envCodex, 'custom', 'utf8');
+
+    const dshLocalCmd = path.join(dshLocalBin, 'dsh.cmd');
+    const dshProgCmd = path.join(dshProgBin, 'dsh.cmd');
+    const dshExecCmd = path.join(dshExecBin, 'dsh.cmd');
+    fs.writeFileSync(dshLocalCmd, '@echo off\n', 'utf8');
+    fs.writeFileSync(dshProgCmd, '@echo off\n', 'utf8');
+    fs.writeFileSync(dshExecCmd, '@echo off\n', 'utf8');
+
+    const agyExe = path.join(agyBin, 'agy.exe');
+    const claudeExe = path.join(localUserBin, 'claude.exe');
+    const kimiExe = path.join(localUserBin, 'kimi.exe');
+    fs.writeFileSync(agyExe, 'agy', 'utf8');
+    fs.writeFileSync(claudeExe, 'claude', 'utf8');
+    fs.writeFileSync(kimiExe, 'kimi', 'utf8');
+
+    // 1) PATH 缺失时自动命中 Codex Desktop 最新 mtimeMs 的 codex.exe
+    const hitCodexDesktop = cliResolve.resolveCliExecutable('codex', {
+      platform: 'win32',
+      env: { PATH: '', LOCALAPPDATA: localApp, ProgramFiles: progFiles, USERPROFILE: userProf },
+      execPath: path.join(root, 'node.exe'),
+    });
+    assert.equal(hitCodexDesktop, newCodex, '应命中 mtimeMs 最新的 Codex Desktop codex.exe');
+
+    // 2) PATH 始终优先于桌面端兜底
+    const hitCodexPath = cliResolve.resolveCliExecutable('codex', {
+      platform: 'win32',
+      env: { PATH: pathDir, LOCALAPPDATA: localApp, ProgramFiles: progFiles, USERPROFILE: userProf },
+      execPath: path.join(root, 'node.exe'),
+    });
+    assert.equal(hitCodexPath, pathCodex, 'PATH 必须优先于桌面端兜底');
+
+    // 3) 显式 CODEX_BIN 优先于 PATH 与桌面端
+    const hitCodexEnv = cliResolve.resolveCliExecutable('codex', {
+      platform: 'win32',
+      env: { PATH: pathDir, CODEX_BIN: envCodex, LOCALAPPDATA: localApp },
+      execPath: path.join(root, 'node.exe'),
+    });
+    assert.equal(hitCodexEnv, path.resolve(envCodex), 'CODEX_BIN 覆盖应优先于 PATH');
+
+    // 4) DSH 桌面端兜底：宿主 process.execPath 同级目录 > LocalAppData\Programs > ProgramFiles
+    const hitDshExec = cliResolve.resolveCliExecutable('dsh', {
+      platform: 'win32',
+      env: { PATH: '', LOCALAPPDATA: localApp, ProgramFiles: progFiles },
+      execPath: path.join(electronDir, 'DeepSeek Harness.exe'),
+    });
+    assert.equal(hitDshExec, dshExecCmd, 'Electron 宿主内应优先命中同安装目录的 dsh.cmd');
+
+    const hitDshLocal = cliResolve.resolveCliExecutable('dsh', {
+      platform: 'win32',
+      env: { PATH: '', LOCALAPPDATA: localApp, ProgramFiles: progFiles },
+      execPath: path.join(root, 'node.exe'),
+    });
+    assert.equal(hitDshLocal, dshLocalCmd, '标准 LocalAppData\\Programs 安装位应命中 dsh.cmd');
+
+    fs.unlinkSync(dshLocalCmd);
+    const hitDshProg = cliResolve.resolveCliExecutable('dsh', {
+      platform: 'win32',
+      env: { PATH: '', LOCALAPPDATA: localApp, ProgramFiles: progFiles },
+      execPath: path.join(root, 'node.exe'),
+    });
+    assert.equal(hitDshProg, dshProgCmd, 'ProgramFiles 安装位应命中 dsh.cmd');
+
+    // 5) agy / claude / kimi 单路径纯 fs 兜底
+    const winEmptyEnv = { PATH: '', LOCALAPPDATA: localApp, ProgramFiles: progFiles, USERPROFILE: userProf };
+    assert.equal(cliResolve.resolveCliExecutable('agy', { platform: 'win32', env: winEmptyEnv, execPath: path.join(root, 'node.exe') }), agyExe);
+    assert.equal(cliResolve.resolveCliExecutable('claude', { platform: 'win32', env: winEmptyEnv, execPath: path.join(root, 'node.exe') }), claudeExe);
+    assert.equal(cliResolve.resolveCliExecutable('kimi', { platform: 'win32', env: winEmptyEnv, execPath: path.join(root, 'node.exe') }), kimiExe);
+
+    // 6) RESEARCH_DISPATCH_NO_DESKTOP_FALLBACK=1 与缺失 env 隔离守卫（绝不回落真实 os.homedir()）
+    assert.equal(cliResolve.resolveCliExecutable('codex', {
+      platform: 'win32',
+      env: { PATH: '', LOCALAPPDATA: localApp, RESEARCH_DISPATCH_NO_DESKTOP_FALLBACK: '1' },
+      execPath: path.join(root, 'node.exe'),
+    }), null, '开启 RESEARCH_DISPATCH_NO_DESKTOP_FALLBACK=1 时必须返回 null');
+    assert.equal(cliResolve.resolveCliExecutable('codex', {
+      platform: 'win32',
+      env: { PATH: '' },
+      execPath: path.join(root, 'node.exe'),
+    }), null, 'env 省略 LOCALAPPDATA 时绝不可回落真实宿主目录');
+    assert.equal(cliResolve.resolveCliExecutable('claude', {
+      platform: 'win32',
+      env: { PATH: '' },
+      execPath: path.join(root, 'node.exe'),
+    }), null, 'env 省略 USERPROFILE 时绝不可回落真实宿主目录');
+  });
+
+  const atomicFs = await import(pathToFileURL(path.join(SRC, 'lib', 'atomic-fs.mjs')).href);
+  const telemetryMod = await import(pathToFileURL(path.join(SRC, 'lib', 'telemetry.mjs')).href);
+
+  t('P1-6：extractDshSeatProfile、高优先级 enabled:false 撤销低层 provider，且 discoverAgents 按 seat --profile 作用域隔离', () => {
+    assert.equal(models.extractDshSeatProfile({ argv: ['--profile', 'headless', '--patch', '{patch}'] }), 'headless');
+    assert.equal(models.extractDshSeatProfile({ argv: ['--profile=custom-prof', '{payload}'] }), 'custom-prof');
+    assert.equal(models.extractDshSeatProfile({ argv: ['-p', '{payload}'] }), '');
+
+    const dshRoot = mkTmp('p1-6-revoke');
+    fs.mkdirSync(path.join(dshRoot, 'profiles', 'desktop'), { recursive: true });
+    fs.mkdirSync(path.join(dshRoot, 'profiles', 'headless'), { recursive: true });
+    fs.writeFileSync(path.join(dshRoot, 'cordis.patch.yml'), [
+      '- id: llm-pi-ai',
+      '  config:',
+      '    providers:',
+      '      provRevoked:',
+      '        models:',
+      '          - id: m-revoked',
+      '            reasoningEfforts:',
+      '              high: high',
+      '      provReEnabled:',
+      '        enabled: false',
+      '        models:',
+      '          - id: m-old',
+      '      provKeep:',
+      '        models:',
+      '          - id: m-keep',
+    ].join('\n'), 'utf8');
+    fs.writeFileSync(path.join(dshRoot, 'profiles', 'desktop', 'cordis.patch.yml'), [
+      '- id: llm-pi-ai',
+      '  config:',
+      '    providers:',
+      '      deskOnly:',
+      '        models:',
+      '          - id: desk-model',
+    ].join('\n'), 'utf8');
+    fs.writeFileSync(path.join(dshRoot, 'settings.yaml'), [
+      'agent-default-model:',
+      '  provider: provRevoked',
+      '  model: m-revoked',
+      'llm-pi-ai:',
+      '  providers:',
+      '    provRevoked:',
+      '      enabled: false',
+      '    provReEnabled:',
+      '      enabled: true',
+      '      models:',
+      '        - id: m-new',
+    ].join('\n'), 'utf8');
+
+    const ws = mkTmp('p1-6-ws');
+    fs.mkdirSync(path.join(ws, 'dispatch'), { recursive: true });
+    fs.writeFileSync(path.join(ws, 'dispatch', 'seats.json'), JSON.stringify({
+      version: 2,
+      default_backends: ['dsh'],
+      seats: [{
+        id: 'dsh',
+        kind: 'cli',
+        enabled: true,
+        command: 'dsh',
+        argv: ['--profile', 'headless', '--patch', '{patch}', '{payload}'],
+        identity: { kind: 'settings', explicit_env: 'DSH_MODEL' },
+      }],
+    }, null, 2), 'utf8');
+
+    const prevHome = process.env.DSH_HOME;
+    const prevProf = process.env.DSH_PROFILE;
+    const prevSet = process.env.DSH_SETTINGS;
+    try {
+      process.env.DSH_HOME = dshRoot;
+      process.env.DSH_PROFILE = 'desktop';
+      delete process.env.DSH_SETTINGS;
+
+      const catHead = models.readDshCatalogModels({ profile: 'headless' });
+      assert.ok(!catHead.includes('provRevoked/m-revoked'), '高优先级 settings.yaml enabled:false 必须撤销低层 provRevoked：' + JSON.stringify(catHead));
+      assert.ok(catHead.includes('provReEnabled/m-new'), '高优先级重新启用的 provReEnabled/m-new 应可见：' + JSON.stringify(catHead));
+      assert.ok(catHead.includes('provKeep/m-keep'), '未禁用低层 provKeep/m-keep 应保留：' + JSON.stringify(catHead));
+      assert.ok(!catHead.includes('deskOnly/desk-model'), 'headless profile 绝不得串入 desktop 模型');
+
+      const effRevoked = models.readDshModelReasoningEfforts('provRevoked/m-revoked', { profile: 'headless' });
+      assert.equal(effRevoked.modelFound, false, '被高优先级禁用的 provRevoked 其 reasoningEfforts 必须被撤销');
+
+      const liveHead = models.dshLiveModelInfo({ profile: 'headless' });
+      assert.equal(liveHead.settingsDefaultUnavailable, true, '默认模型指向已被禁用的 provRevoked 时应标记 settingsDefaultUnavailable');
+      assert.ok(liveHead.model && !liveHead.model.startsWith('provRevoked/'), '应自动回退至可用模型，实得：' + liveHead.model);
+
+      // discoverAgents 在 DSH_PROFILE=desktop 下应服从 seats.json dsh.argv 的 --profile headless
+      const disc = registry.discoverAgents(ws);
+      const dshAgent = disc.agents.find((a) => a.id === 'dsh');
+      assert.ok(dshAgent && !dshAgent.models.includes('deskOnly/desk-model'),
+        'discoverAgents 应按 seats.json --profile headless 探测，绝不泄露 desktop 独占模型：' + JSON.stringify(dshAgent && dshAgent.models));
+      assert.ok(dshAgent && !dshAgent.models.includes('provRevoked/m-revoked'),
+        'discoverAgents 不应包含被 settings.yaml 撤销的 provRevoked 模型');
+
+      // 无 settings.yaml 时：profiles/headless/cordis.patch.yml 撤销根 cordis.patch.yml 的 agent-default-model provider → dshLiveModel 自动回退至可用目录模型
+      const dshNoSet = mkTmp('p1-6-noset');
+      fs.mkdirSync(path.join(dshNoSet, 'profiles', 'headless'), { recursive: true });
+      fs.writeFileSync(path.join(dshNoSet, 'cordis.patch.yml'), [
+        '- id: agent-default-model',
+        '  config:',
+        '    provider: revokedprov',
+        '    model: old-model',
+        '- id: llm-pi-ai',
+        '  config:',
+        '    providers:',
+        '      revokedprov:',
+        '        models:',
+        '          - id: old-model',
+      ].join('\n'), 'utf8');
+      fs.writeFileSync(path.join(dshNoSet, 'profiles', 'headless', 'cordis.patch.yml'), [
+        '- id: llm-pi-ai',
+        '  config:',
+        '    providers:',
+        '      revokedprov:',
+        '        enabled: false',
+        '      goodprov:',
+        '        models:',
+        '          - id: good-model',
+      ].join('\n'), 'utf8');
+      process.env.DSH_HOME = dshNoSet;
+      const noSetInfo = models.dshLiveModelInfo({ profile: 'headless' });
+      assert.equal(noSetInfo.model, 'goodprov/good-model', '无 settings.yaml 时被撤销的根 patch 默认模型应回退至 goodprov/good-model，实得：' + JSON.stringify(noSetInfo));
+      assert.equal(noSetInfo.settingsDefaultUnavailable, true, '撤销根 patch 默认模型后应标记 settingsDefaultUnavailable=true 触发覆写');
+    } finally {
+      if (prevHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prevHome;
+      if (prevProf === undefined) delete process.env.DSH_PROFILE; else process.env.DSH_PROFILE = prevProf;
+      if (prevSet === undefined) delete process.env.DSH_SETTINGS; else process.env.DSH_SETTINGS = prevSet;
+    }
+  });
+
+  await ta('P1-7：seats.json.lock 被活跃锁占用时 syncPanelLineupToSeats 返回 reason="lock-timeout" 与 code="ELOCKTIMEOUT"', async () => {
+    const fileLockMod = await import(pathToFileURL(path.join(SRC, 'lib', 'file-lock.mjs')).href);
+    const lkWs = mkTmp('p1-7-lock');
+    const lkSeats = path.join(lkWs, 'dispatch', 'seats.json');
+    fs.mkdirSync(path.dirname(lkSeats), { recursive: true });
+    fs.writeFileSync(lkSeats, JSON.stringify({
+      version: 2,
+      default_backends: ['codex'],
+      seats: [{ id: 'codex', kind: 'cli', enabled: true, command: 'codex', argv: ['exec', '{payload}'] }],
+    }, null, 2), 'utf8');
+    const held = fileLockMod.acquireExclusiveLock(lkSeats + '.lock');
+    assert.equal(held.ok, true);
+    try {
+      const res = registry.syncPanelLineupToSeats(lkWs, 'dispatch/seats.json', { scoutCommand: 'codex' });
+      assert.equal(res.ok, false);
+      assert.equal(res.reason, 'lock-timeout', '持有活锁超时时 reason 必须为 lock-timeout，实得：' + JSON.stringify(res));
+      assert.equal(res.code, 'ELOCKTIMEOUT');
+    } finally {
+      fileLockMod.releaseExclusiveLock(lkSeats + '.lock', held.nonce);
+    }
+  });
+
+  t('P2-1：cli-resolve 相对 PATH 条目返回绝对路径，且 POSIX 跳过无执行权限文件', () => {
+    const ws = mkTmp('p2-1-relpath');
+    const relSub = 'rel-bin';
+    const absBin = path.join(ws, relSub);
+    fs.mkdirSync(absBin, { recursive: true });
+    const fakeToolName = process.platform === 'win32' ? 'mytool.cmd' : 'mytool';
+    const fakeToolAbs = path.join(absBin, fakeToolName);
+    fs.writeFileSync(fakeToolAbs, process.platform === 'win32' ? '@echo off\n' : '#!/bin/sh\necho ok\n', {
+      encoding: 'utf8',
+      mode: 0o755,
+    });
+    const prevCwd = process.cwd();
+    try {
+      process.chdir(ws);
+      const hit = cliResolve.findOnPathOnly('mytool', { env: { PATH: '.' + path.sep + relSub } });
+      assert.ok(hit && path.isAbsolute(hit), '相对 PATH 命中必须规范为绝对路径，实得：' + hit);
+      assert.equal(path.resolve(hit).toLowerCase(), path.resolve(fakeToolAbs).toLowerCase());
+    } finally {
+      process.chdir(prevCwd);
+    }
+
+    if (process.platform !== 'win32') {
+      const noExecDir = path.join(ws, 'no-exec');
+      const execDir = path.join(ws, 'with-exec');
+      fs.mkdirSync(noExecDir, { recursive: true });
+      fs.mkdirSync(execDir, { recursive: true });
+      fs.writeFileSync(path.join(noExecDir, 'shadowtool'), 'not executable\n', { mode: 0o644 });
+      const goodBin = path.join(execDir, 'shadowtool');
+      fs.writeFileSync(goodBin, '#!/bin/sh\necho ok\n', { mode: 0o755 });
+      const hitPosix = cliResolve.findOnPathOnly('shadowtool', {
+        platform: process.platform,
+        env: { PATH: noExecDir + ':' + execDir },
+      });
+      assert.equal(hitPosix, path.resolve(goodBin), 'POSIX 应跳过 0644 不可执行文件并命中可执行目标');
+    }
+  });
+
+  t('P2-5：atomic-fs 拒覆写符号链接；telemetry 只读不落盘且写入遇到损坏 JSON 先留 .corrupt.*.bak', () => {
+    const ws = mkTmp('p2-5-atomic');
+    const outside = mkTmp('p2-5-outside');
+    const outFile = path.join(outside, 'secret.txt');
+    fs.writeFileSync(outFile, 'ORIGINAL_SECRET', 'utf8');
+    const linkDest = path.join(ws, 'link-target.txt');
+    let symlinkCreated = false;
+    try {
+      fs.symlinkSync(outFile, linkDest);
+      symlinkCreated = true;
+    } catch {
+      symlinkCreated = false;
+    }
+    if (symlinkCreated) {
+      assert.throws(() => atomicFs.writeFileAtomic(linkDest, 'OVERWRITTEN'), /符号链接|非普通文件/,
+        'writeFileAtomic 必须拒绝覆写符号链接目标');
+      assert.equal(fs.readFileSync(outFile, 'utf8'), 'ORIGINAL_SECRET', '符号链接外部目标文件不得被改写');
+    }
+
+    // telemetry.json 损坏时：只读 readTelemetryLedger 绝不写盘留 .bak；写入 mutateTelemetryLedger 必须先留存 .corrupt.*.bak
+    const telDir = path.join(ws, '.research-dispatch');
+    const telFile = path.join(telDir, 'telemetry.json');
+    fs.mkdirSync(telDir, { recursive: true });
+    fs.writeFileSync(telFile, '{corrupt-telemetry-payload', 'utf8');
+
+    const roLedger = telemetryMod.readTelemetryLedger(ws);
+    assert.deepEqual(roLedger, { version: 1, runs: [] });
+    assert.equal(fs.readdirSync(telDir).filter((f) => f.includes('.corrupt.')).length, 0,
+      '只读 readTelemetryLedger 不得产生 .corrupt.*.bak 副作用');
+
+    const runId = telemetryMod.startRunTelemetry(ws, { stage: 'S4', topic: 'demo', targetId: 'idea_01' });
+    assert.ok(runId, '写入损坏账本应先备份再恢复正常记录');
+    const baks = fs.readdirSync(telDir).filter((f) => f.startsWith('telemetry.json.corrupt.') && f.endsWith('.bak'));
+    assert.equal(baks.length, 1, 'mutateTelemetryLedger 遇到损坏 JSON 必须留存 1 份 .corrupt.*.bak 备份');
+    assert.equal(fs.readFileSync(path.join(telDir, baks[0]), 'utf8'), '{corrupt-telemetry-payload');
+
+    // telemetry.json 为不可读目录（EISDIR）时，startRunTelemetry 应中止写入而不报错崩溃
+    const badIoWs = mkTmp('p2-5-eisdir');
+    fs.mkdirSync(path.join(badIoWs, '.research-dispatch', 'telemetry.json'), { recursive: true });
+    const badRunId = telemetryMod.startRunTelemetry(badIoWs, { stage: 'S4', topic: 'demo' });
+    assert.equal(badRunId, '', '非 ENOENT 读取异常应中止写入并返回空 runId');
+    assert.equal(fs.statSync(path.join(badIoWs, '.research-dispatch', 'telemetry.json')).isDirectory(), true);
+  });
+
+  t('R2 P2-5：registry.buildArgv 使用函数替换器，路径与 env 中的 $& / $$ / $\' / $` 原样透传不被展开', () => {
+    const dollarSeat = {
+      id: 'codex',
+      kind: 'cli',
+      command: 'codex',
+      argv: ['exec', '-C', '{workers_dir}', '-o', '{tmp}', '--patch', '{patch}', '{optional_args}', '{payload}'],
+      optional_args: [{ env: 'CODEX_MODEL', argv: ['-m', '{env}'] }],
+    };
+    const weirdDir = 'C:\\Users\\a$&b\\$$tmp\\$\'dir';
+    const weirdTmp = 'C:\\work\\$`file\\$&out.md';
+    const weirdPatch = 'C:\\cfg\\patch$$1$&.yml';
+    const weirdModel = 'gpt-5-$&-$$-v1';
+    const outArgv = registry.buildArgv(dollarSeat, {
+      workersDir: weirdDir,
+      tmp: weirdTmp,
+      patch: weirdPatch,
+      payloadText: 'PAYLOAD_LITERAL_{patch}_$&',
+      env: { CODEX_MODEL: weirdModel },
+    });
+    assert.equal(outArgv[2], weirdDir, '{workers_dir} 含 $& / $$ 时必须原样保留');
+    assert.equal(outArgv[4], weirdTmp, '{tmp} 含 $& / $` 时必须原样保留');
+    assert.equal(outArgv[6], weirdPatch, '{patch} 含 $$ / $& 时必须原样保留');
+    assert.equal(outArgv[8], weirdModel, '{env} 含 $& / $$ 时必须原样保留');
+    assert.equal(outArgv[9], 'PAYLOAD_LITERAL_{patch}_$&', '{payload} 字面量不得二次展开');
+  });
+
+  await ta('R2 P2-4：cli-resolve .ps1 入口分发与 Windows models.mjs 含空格 .cmd / .ps1 探测', async () => {
+    const ws = mkTmp('r2-p2-4-models');
+    const spacedDir = path.join(ws, 'My Agy (v2) Tools');
+    fs.mkdirSync(spacedDir, { recursive: true });
+    const siblingPs1 = path.join(spacedDir, 'agy-shim.ps1');
+    const siblingCmd = path.join(spacedDir, 'agy-shim.cmd');
+    const soloPs1 = path.join(spacedDir, 'agy-solo.ps1');
+    fs.writeFileSync(siblingPs1, 'exit 99\r\n', 'utf8');
+    fs.writeFileSync(siblingCmd, '@echo off\r\necho gemini-4-pro-cmd\tGemini 4 Pro (CMD)\r\n', 'utf8');
+    fs.writeFileSync(soloPs1, 'Write-Output "gemini-4-pro-ps1`tGemini 4 Pro (PS1)"\r\n', 'utf8');
+
+    const rSib = cliResolve.resolveWinPs1Entrypoint(siblingPs1, { platform: 'win32' });
+    assert.equal(rSib.kind, 'sibling');
+    assert.equal(rSib.path, path.resolve(siblingCmd), '存在兄弟 .cmd 时应优先切换到 .cmd');
+
+    const rSolo = cliResolve.resolveWinPs1Entrypoint(soloPs1, { platform: 'win32' });
+    assert.equal(rSolo.kind, 'ps1');
+    assert.ok(rSolo.launcher && /powershell|pwsh/i.test(rSolo.launcher), '独立 .ps1 应返回 PowerShell 启动器');
+
+    if (process.platform === 'win32') {
+      const cacheFile = path.join(ws, 'cache', 'models_cache.json');
+      const prevSkip = process.env.AGY_SKIP_LIVE_MODELS;
+      const prevDry = process.env.DRY;
+      const prevCache = process.env.AGY_MODELS_CACHE;
+      try {
+        delete process.env.AGY_SKIP_LIVE_MODELS;
+        delete process.env.DRY;
+        process.env.AGY_MODELS_CACHE = cacheFile;
+
+        const cmdRes = await models.refreshAgyModelsCache({ bin: siblingCmd, force: true, timeoutMs: 5000 });
+        assert.equal(cmdRes.ok, true, '含空格与括号路径的 .cmd 经外层引号包裹必须执行成功：' + JSON.stringify(cmdRes));
+        assert.deepEqual(cmdRes.models, ['gemini-4-pro-cmd']);
+
+        const ps1Res = await models.refreshAgyModelsCache({ bin: soloPs1, force: true, timeoutMs: 8000 });
+        assert.equal(ps1Res.ok, true, '独立 .ps1 经 PowerShell 启动器必须执行成功：' + JSON.stringify(ps1Res));
+        assert.deepEqual(ps1Res.models, ['gemini-4-pro-ps1']);
+      } finally {
+        if (prevSkip === undefined) delete process.env.AGY_SKIP_LIVE_MODELS; else process.env.AGY_SKIP_LIVE_MODELS = prevSkip;
+        if (prevDry === undefined) delete process.env.DRY; else process.env.DRY = prevDry;
+        if (prevCache === undefined) delete process.env.AGY_MODELS_CACHE; else process.env.AGY_MODELS_CACHE = prevCache;
+      }
     }
   });
 
