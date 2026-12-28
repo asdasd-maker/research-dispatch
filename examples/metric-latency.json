@@ -1,0 +1,18 @@
+{
+  "field": "latency",
+  "unit": "ms",
+  "goal": "min",
+  "change": "relative",
+  "threshold": 15,
+  "uncertainty": "deterministic",
+  "minItems": 1,
+  "constraints": [
+    {
+      "field": "rmse",
+      "unit": "m",
+      "reduce": "max",
+      "op": "<=",
+      "limit": 0.02
+    }
+  ]
+}

@@ -7,6 +7,7 @@
 //   · 五合一真实 CLI 列表（codex / claude / dsh / agy / kimi，移除 api 与幻影 subagent，兼容旧 gemini/api 配置切走）；
 //   · ModelPicker 彻底根治空模型死锁：常驻顶部搜索/自定义输入框、首项常驻恢复默认、0 模型可手输自定义回车选用；
 //   · 宿主 apply() + loader/volatile-update 自动写穿同步 lineup 至 dispatch/seats.json，且绝不触碰手写 model_override。
+import { boundHost, bindSettingsView } from './tools/bound-host.mjs';
 import { pathToFileURL } from 'node:url';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -399,7 +400,7 @@ const ALL_KEYS = [
 function mount(view) {
   hookState.length = 0;
   registered = null;
-  mod.apply({
+  bindSettingsView(mod,{
     slots: { inject: (n, fn) => { registered = { slot: n, ...fn() }; }, register: (def, comp) => ({ def, comp }) },
     get: (n) => (view.get ? view.get(n) : undefined),
     remote: view.remote,
@@ -413,18 +414,29 @@ function render() {
   const inputs = [];
   const selects = [];
   const buttons = [];
+  const notes = [];
+  const voteCaptions = [];
+  const voteControlCounts = [];
+  const sections = [];
   (function walk(n) {
     if (n === null || n === undefined || n === false || n === true) return;
     if (typeof n === 'string' || typeof n === 'number') { texts.push(String(n)); return; }
     if (Array.isArray(n)) { n.forEach(walk); return; }
     if (!n || typeof n !== 'object') return;
     if (typeof n.type === 'function') { walk(n.type(n.props)); return; }
+    if (n.props && (n.props['data-section'] || n.props['data-stage'])) sections.push(n.props['data-section'] || n.props['data-stage']);
     if (n.type === 'input') inputs.push(n.props);
     if (n.type === 'select') selects.push(n.props);
     if (n.type === 'button') buttons.push(n.props);
-    if (n.props) walk(n.props.children);
+    if (n.type === 'span' && n.props && n.props['data-effort-mode']) notes.push(n.props);
+    if (n.props) {
+      const cls = String(n.props.className || '');
+      if (cls.includes('rdp-vote-caption')) voteCaptions.push(n.props);
+      if (cls.includes('rdp-vote-controls')) voteControlCounts.push([].concat(n.props.children || []).reduce((sum, x) => sum + (Array.isArray(x) ? x.length : 1), 0));
+      walk(n.props.children);
+    }
   })(tree);
-  return { tree, texts, inputs, selects, buttons, effects: pendingEffects };
+  return { tree, texts, inputs, selects, buttons, notes, voteCaptions, voteControlCounts, sections, effects: pendingEffects };
 }
 async function settle(page) {
   for (const fn of page.effects) { try { fn(); } catch { /* 忽略 */ } }
@@ -470,6 +482,9 @@ const readyApi = {
   ok(page.texts.some((t) => t.includes('正在连接设置服务')), '首帧为连接提示（非空白）');
   page = await settle(page);
 
+  // 4A：纵向阶段路径的 DOM 顺序与视觉顺序一致（不再使用 Bento 矩阵的 grid-row 错序）
+  ok(page.sections.join(' > ') === 'project > S0 > S2 > S4 > S4.5',
+    '4A：设置页渲染 DOM 严格按项目 → S0 → S2 → S4 → S4.5 纵向排布');
   // 五大分区按科研闭环清晰排列
   const SECTIONS = ['工作流项目', '文献调研', '想法发散', '多票评审', '前置查重'];
   const pos = SECTIONS.map((n) => page.texts.findIndex((t) => t === n));
@@ -648,7 +663,7 @@ const readyApi = {
 
 // ── 宿主层 lib/index.js：统一五座探测 + Config 15 字段 + 写穿同步 seats.json ──
 {
-  const host = await import(new URL('../lib/index.js', import.meta.url).href);
+  const host = boundHost(await import(new URL('../lib/index.js', import.meta.url).href));
   const registryMod = await import(new URL('../lib/registry.mjs', import.meta.url).href);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rd-wt-v21-'));
   const fakeHome = path.join(tmp, 'clean-home');
@@ -954,7 +969,7 @@ const readyApi = {
       headers: { host: '127.0.0.1:3080', origin: 'http://127.0.0.1:3080' },
       socket: { remoteAddress: '127.0.0.1' },
     }));
-    ok(!!liveSnap && liveSnap.version === '2.3.1' && liveSnap.catalog.includes('agy:'),
+    ok(!!liveSnap && liveSnap.version === host.PLUGIN_VERSION && liveSnap.catalog.includes('agy:'),
       'v2.3.1：fetchBridgeSnapshot 走实时桥拉回最新本机五类 CLI（含 agy）模型目录');
 
     const catFromBridge = mod.__test.panelCatalog({ executorCatalog: '' }, { get: () => undefined }, null);
@@ -1020,21 +1035,19 @@ const readyApi = {
       remote: { settings: { describe: async () => ({ ok: true, value: { namespaces: [] } }) } },
     });
     const slotNames = slotBag.map((s) => s.slot);
-    ok(slotNames.includes('settings.section.icon')
-      && slotNames.includes('conversation.view')
+    ok(slotNames.includes('settings.section.icon') && !slotNames.includes('conversation.view')
       && slotNames.includes('conversation.session.header.utilities')
       && slotNames[slotNames.length - 1] === 'settings.section',
-      'v2.2.0：客户端同时注册设置图标、会话顶栏科研拓扑视图、会话顶栏快捷胶囊与设置页主面板');
-
-    const convViewSlot = slotBag.find((s) => s.slot === 'conversation.view');
+      'D05：不向全局标签列表注册科研拓扑，保留会话槽和设置');
     const pillSlot = slotBag.find((s) => s.slot === 'conversation.session.header.utilities');
-    ok(convViewSlot && convViewSlot.def.id === 'research-swarm' && convViewSlot.def.label() === '科研拓扑',
-      'v2.2.0：conversation.view 注册 id=research-swarm（标题“科研拓扑”）');
+    const convViewSlot = {comp:props=>({type:mod.__test.ConversationSwarmView,props})};
     hookCursor = 0;
-    const pillTree = expandTree(pillSlot.comp({ session: { id: 's1', cwd: repo } }));
+    ok(!expandTree(pillSlot.comp({session:{id:'s1',cwd:repo}})),
+      'D07：未确认会话权限前不显示科研入口');
+    hookCursor = 0;
+    const pillTree = expandTree({type:mod.__test.SessionHeaderSwarmPill,props:{projectRoot:repo,openView:(id,sub)=>{openedView={id,sub}}}});
     pillTree.props.onClick();
-    ok(!!openedView && openedView.id === 'research-swarm',
-      'v2.2.0：点击会话顶栏“科研拓扑”胶囊直接唤醒 conversationView.openView("research-swarm")');
+    ok(!!openedView && openedView.id === 'research-swarm','已启用的会话顶栏打开工作区');
 
     // 2) .dsh/profiles/desktop 黑名单净化与 DSH workspace.json 自动识别
     const fakeDshRoot = process.env.DSH_HOME;
@@ -1138,7 +1151,9 @@ const readyApi = {
     try {
       await mod.__test.fetchBridgeSnapshot(mockFetch, fakeProfileDir);
       let savedPatch = null;
+      let settingsOpened = null;
       mount({
+        get: (n) => (n === 'conversationView' ? { openView: (id, sub) => { settingsOpened = { id, sub }; } } : undefined),
         remote: {
           settings: {
             describe: async () => ({
@@ -1176,22 +1191,35 @@ const readyApi = {
       const jargonHit = p22.texts.find((t) => JARGON_RE.test(t));
       ok(!jargonHit, 'v2.2.0：Bento 升级后的「阵容编排」页依然保持零底层术语泄漏' + (jargonHit ? '（命中：' + jargonHit + '）' : ''));
 
-      // 切换到「科研拓扑」Tab，验证 S0→S6 流水线导轨 + SVG 贝塞尔 /swarm 关系图 + 五维拆解条 + 人工拍板写盘
-      const swarmTabBtn = p22.buttons.find((b) => textOf(b.children).includes('科研拓扑'));
-      ok(!!swarmTabBtn, 'v2.2.0：设置页顶栏提供「科研拓扑」分段切换器');
-      swarmTabBtn.onClick();
+      // 4B：设置页不再嵌入可交互拓扑；有宿主打开能力时只显示摘要与轻入口，点击交给 conversation.view。
       p22 = await settle(render());
-      p22 = await settle(render());
-
+      const openTopologyBtn = p22.buttons.find((b) => textOf(b.children).includes('打开科研拓扑'));
+      ok(!!openTopologyBtn && !p22.buttons.some((b) => b.role === 'tab' && textOf(b.children).includes('科研拓扑')),
+        '4B：宿主提供打开能力时，设置页只显示「打开科研拓扑」轻入口，不再提供嵌入画布页签');
+      openTopologyBtn.onClick();
+      ok(!!settingsOpened && settingsOpened.id === 'research-swarm' && settingsOpened.sub === '',
+        '4B：设置页轻入口复用宿主 conversationView.openView("research-swarm", "") 打开同一全屏工作区');
       hookCursor = 0;
-      const expandedSwarm = expandTree(p22.tree);
+      const expandedSettings = expandTree(p22.tree);
+      const settingsGraphNodes = findAll(expandedSettings, (n) => n.type === 'g' && String(n.props.className || '').includes('rdp-gnode'));
+      ok(settingsGraphNodes.length === 0 && p22.texts.some((t) => t.includes('待你裁决') || t.includes('等待你裁决') || t.includes('正在同步')),
+        '4B：设置页轻入口保留可判断待办的拓扑状态摘要，不复制第二套可交互画布');
+
+      // 全屏 conversation.view 继续渲染真实拓扑：S0→S6 阶段轨、贝塞尔边、节点与自然候选标签。
+      await mod.__test.fetchSwarmSnapshot({ repoRoot: repo }, mockFetch);
+      hookCursor = 0;
+      const expandedSwarm = expandTree(convViewSlot.comp({
+        sessionId: 's1',
+        useSessions: (selector) => selector({ byId: { s1: { cwd: repo } } }),
+      }));
       const svgPaths = findAll(expandedSwarm, (n) => n.type === 'path' && String(n.props.className || '').includes('rdp-edge'));
       const svgNodes = findAll(expandedSwarm, (n) => n.type === 'g' && String(n.props.className || '').includes('rdp-gnode'));
       const ideaChips = findAll(expandedSwarm, (n) => n.type === 'button' && String(n.props.className || '').includes('rdp-idea-chip'));
+      const fullSwarmText = textOf(expandedSwarm);
       ok(ideaChips.length >= 1 && !textOf(ideaChips[0].props.children).includes('idea_01'),
-        'v2.3.3：候选方案胶囊不再暴露 idea_01 下划线内部代码名，改为自然标题/方案编号');
-      ok(svgPaths.length >= 4 && svgNodes.length >= 5 && p22.texts.some((t) => t.includes('idea_01')) && p22.texts.some((t) => t.includes('21.0/25')),
-        'v2.2.0：「科研拓扑」渲染 S0→S6 全链路、三次贝塞尔 /swarm 拓扑边与节点、以及 #1 idea_01 (21.0/25) 读数');
+        'v2.3.3：全屏拓扑的候选胶囊仍不暴露 idea_01 内部代码名，改为自然标题/方案编号');
+      ok(svgPaths.length >= 4 && svgNodes.length >= 5 && fullSwarmText.includes('21.0 / 25') && fullSwarmText.includes('待裁决'),
+        '方向 A：全屏 conversation.view 仍渲染 S0→S6 阶段刻度、三次贝塞尔拓扑边与节点，并以自然标题和大读数 21.0 / 25 呈现待裁决候选');
 
       // [P1 #3] 缺省 expectedBriefSha 必须被宿主桥 400 拦截，不允许绕过版本指纹锁
       let missingShaErr = '';
@@ -1420,8 +1448,11 @@ const readyApi = {
     mod.__test.resetSwarmSnapshot();
 
     try {
+      let desktopOpened = null;
       mount({
-        get: (n) => (n === 'connection' ? { rpc: strictElectronRpc } : undefined),
+        get: (n) => (n === 'connection'
+          ? { rpc: strictElectronRpc }
+          : (n === 'conversationView' ? { openView: (id, sub) => { desktopOpened = { id, sub }; } } : undefined)),
         remote: {
           settings: {
             describe: async () => ({
@@ -1442,20 +1473,26 @@ const readyApi = {
       });
 
       let pDesktop = await settle(render());
-      ok(!!mod.__test.bridgeSnapshot() && mod.__test.bridgeSnapshot().version === '2.3.1',
+      ok(!!mod.__test.bridgeSnapshot() && mod.__test.bridgeSnapshot().version === host.PLUGIN_VERSION,
         'v2.3.1：Electron file:// 环境下无 HTTP fetch 时，自动走 connection.rpc 拉通执行者模型目录');
 
-      const toSwarmBtn = pDesktop.buttons.find((b) => textOf(b.children).includes('科研拓扑'));
+      const toSwarmBtn = pDesktop.buttons.find((b) => textOf(b.children).includes('打开科研拓扑'));
       toSwarmBtn.onClick();
-      pDesktop = await settle(render());
-      pDesktop = await settle(render());
-
+      ok(!!desktopOpened && desktopOpened.id === 'research-swarm' && desktopOpened.sub === '',
+        '4B：Electron 桌面端设置页轻入口同样经 conversationView.openView 打开全屏科研拓扑');
+      await mod.__test.fetchSwarmSnapshot({ repoRoot: repo });
+      hookState.length = 0;
       hookCursor = 0;
-      const expandedDesktopSwarm = expandTree(pDesktop.tree);
+      pendingEffects = [];
+      const expandedDesktopSwarm = expandTree(mod.__test.ConversationSwarmView({
+        sessionId: 's1',
+        useSessions: (selector) => selector({ byId: { s1: { cwd: repo } } }),
+      }));
       const desktopNodes = findAll(expandedDesktopSwarm, (n) => n.type === 'g' && String(n.props.className || '').includes('rdp-gnode'));
-      const stuckLoading = pDesktop.texts.some((t) => t.includes('正在同步实时科研拓扑盘面'));
-      ok(!stuckLoading && desktopNodes.length >= 5 && pDesktop.texts.some((t) => t.includes('idea_01')),
-        'v2.2.1：Electron 桌面端（file:// + connection.rpc）秒级渲染 /swarm 拓扑星图，不再卡死于“正在同步实时科研拓扑盘面…”');
+      const desktopSwarmText = textOf(expandedDesktopSwarm);
+      const stuckLoading = desktopSwarmText.includes('正在同步实时科研拓扑盘面');
+      ok(!stuckLoading && desktopNodes.length >= 5 && desktopSwarmText.includes('21.0 / 25') && desktopSwarmText.includes('方案 1'),
+        'v2.2.1：Electron 桌面端（file:// + connection.rpc）全屏研究台仍渲染真实节点与自然候选读数，不再卡死加载态');
 
       // 验证 connection.rpc 下的拍板动作：parseConnectionResponse 剥离顶层字段后仍从 value.snapshot 更新拓扑快照
       const goViaRpc = await mod.__test.postDispatchAction({
@@ -1498,11 +1535,14 @@ const readyApi = {
         },
       });
       await mod.__test.fetchSwarmSnapshot({ repoRoot: repo });
-      pDesktop = await settle(render());
+      hookState.length = 0; hookCursor = 0; pendingEffects = [];
+      const routeMissingText = textOf(expandTree(mod.__test.ConversationSwarmView({
+        sessionId: 's1', useSessions: (selector) => selector({ byId: { s1: { cwd: repo } } }),
+      })));
       ok(mod.__test.swarmRouteMissing() === true
-        && pDesktop.texts.some((t) => t.includes('系统托盘'))
-        && !pDesktop.texts.some((t) => t.includes('正在同步实时科研拓扑盘面')),
-        'v2.2.1：旧后台未挂载路由返回 HTTP 404 时，立即提示从系统托盘退出重开而非永久卡加载');
+        && routeMissingText.includes('系统托盘')
+        && !routeMissingText.includes('正在同步实时科研拓扑盘面'),
+        'v2.2.1：旧后台未挂载路由返回 HTTP 404 时，全屏拓扑立即提示从系统托盘退出重开而非永久卡加载');
 
       mod.__test.resetSwarmSnapshot();
       mod.__test.setConnection({
@@ -1511,11 +1551,15 @@ const readyApi = {
         },
       });
       await mod.__test.fetchSwarmSnapshot({ repoRoot: repo });
-      pDesktop = await settle(render());
+      hookState.length = 0; hookCursor = 0; pendingEffects = [];
+      const ipcErrorText = textOf(expandTree(mod.__test.ConversationSwarmView({
+        sessionId: 's1', useSessions: (selector) => selector({ byId: { s1: { cwd: repo } } }),
+      })));
       ok(mod.__test.swarmLastError().includes('IPC channel disconnected')
-        && pDesktop.texts.some((t) => t.includes('实时拓扑同步未成功'))
-        && !pDesktop.texts.some((t) => t.includes('正在同步实时科研拓扑盘面')),
-        'v2.2.1：IPC 异常时显式展示错误原因与重试引导，绝不静默卡死');
+        && ipcErrorText.includes('实时拓扑同步未成功')
+        && ipcErrorText.includes('重试') && ipcErrorText.includes('IPC channel disconnected')
+        && !ipcErrorText.includes('正在同步实时科研拓扑盘面'),
+        'v2.2.1：IPC 异常时全屏拓扑显式展示错误原因与重试引导，绝不静默卡死');
 
       // 验证 Electron Origin: null / file:// 回环放行与跨站阻断
       ok(host.isLocalBridgeRequestAllowed({
@@ -1581,8 +1625,10 @@ const readyApi = {
       const cssStr = mod.__test.CSS();
       const rawClientCode = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
       const codeNoComments = rawClientCode.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-      ok(!/linear-gradient/i.test(cssStr) && /tabular-nums/.test(cssStr),
-        'v2.3.0：CSS 零 linear-gradient 刺眼渐变，全量数值启用 tabular-nums 等宽排版');
+      const decorativeGradient = /(?:^|[;{])\s*(?:background|background-image)\s*:[^;{}]*linear-gradient/i.test(cssStr);
+      const filmFadeMask = /mask-image\s*:\s*linear-gradient\(90deg,#000 calc\(100% - 40px\),transparent\)/i.test(cssStr);
+      ok(!decorativeGradient && filmFadeMask && /tabular-nums/.test(cssStr),
+        'v2.3.0：CSS 不使用 linear-gradient 作装饰背景；仅允许胶片边缘功能性渐隐遮罩，全量数值启用 tabular-nums 等宽排版');
       ok(!/--dsw-alias-(?:state-warning-|button-primary-text)/.test(rawClientCode)
         && /--dsw-alias-state-warn-primary/.test(cssStr)
         && /--dsw-alias-label-primary-foreground/.test(cssStr),
@@ -1605,7 +1651,7 @@ const readyApi = {
       let nextPickedDir = null;
       hookState.length = 0;
       let regDir = null;
-      mod.apply({
+      bindSettingsView(mod,{
         slots: { inject: (n, fn) => { regDir = { slot: n, ...fn() }; }, register: (def, comp) => ({ def, comp }) },
         get: () => undefined,
         uiWorkspace: {
@@ -1718,7 +1764,7 @@ const readyApi = {
 
       hookState.length = 0;
       let regPrimSlot = null;
-      modWithPrim.apply({
+      bindSettingsView(modWithPrim,{
         slots: { inject: (n, fn) => { regPrimSlot = { slot: n, ...fn() }; }, register: (def, comp) => ({ def, comp }) },
         get: () => undefined,
         remote: { settings: readyApi },
@@ -1899,23 +1945,39 @@ const readyApi = {
         describe: async () => ({ ok: true, value: { namespaces: [{ ns: 'research-dispatch', revision: 9, user: {}, value: effApiValue, schema: REAL_SCHEMA }] } }),
         update: async (_ns, patch) => { savedPatches.push(patch); return { ok: true, value: {} }; },
       };
-      modWithPrim.apply({
+      bindSettingsView(modWithPrim,{
         slots: { inject: (n, fn) => { regPrimSlot = { slot: n, ...fn() }; }, register: (def, comp) => ({ def, comp }) },
         get: () => undefined,
         remote: { settings: effReadyApi },
       });
       registered = regPrimSlot;
       let pEff = await settle(render());
-      const coupledBtns = pEff.buttons.filter((b) => b['data-effort-mode'] === 'coupled');
-      const unsupBtns = pEff.buttons.filter((b) => b['data-effort-mode'] === 'unsupported');
+      const coupledNotes = pEff.notes.filter((n) => n['data-effort-mode'] === 'coupled');
+      const unsupNotes = pEff.notes.filter((n) => n['data-effort-mode'] === 'unsupported');
       const selEffortBtns = pEff.buttons.filter((b) => b['data-effort-mode'] === 'selectable');
-      ok(coupledBtns.length === 2
-        && coupledBtns.every((b) => b.disabled === true && b['aria-disabled'] === 'true')
-        && coupledBtns.some((b) => txt23(b.children).includes('随模型 · thinking'))
-        && coupledBtns.some((b) => txt23(b.children).includes('随模型 · high')),
-        'v2.3.1：*-thinking 与 *-high 模型在界面呈现不可覆盖的只读「随模型」思考强度态');
-      ok(unsupBtns.length === 1 && unsupBtns[0].disabled === true && txt23(unsupBtns[0].children).includes('不透传'),
-        'v2.3.1：非内置 thinking 的不支持席位（如 kimi:kimi-k2.5）诚实标注默认不透传');
+      ok(coupledNotes.length === 2
+        && coupledNotes.every((n) => n.role === 'note' && !Object.prototype.hasOwnProperty.call(n, 'disabled'))
+        && coupledNotes.some((n) => txt23(n.children).includes('随模型 · thinking'))
+        && coupledNotes.some((n) => txt23(n.children).includes('随模型 · high')),
+        'v2.3.1：*-thinking 与 *-high 模型以只读说明呈现「随模型」思考强度，不再伪装成第三个控件');
+      ok(unsupNotes.length === 1 && unsupNotes[0].role === 'note' && txt23(unsupNotes[0].children).includes('不透传')
+        && pEff.notes.length === 3 && !pEff.buttons.some((b) => ['coupled', 'unsupported'].includes(b['data-effort-mode'])),
+        'v2.3.1：不支持席位以非交互说明诚实标注默认不透传');
+      const inheritedEffortTree = mod.__test.EffortPicker({
+        exec: '', model: '', effectiveModel: 'claude-sonnet-4-5', value: '', inheritedEffort: 'high', disabled: true, ariaLabel: '由谁查重思考强度',
+      });
+      const inheritedEffortNote = [].concat(inheritedEffortTree.props.children || []).flat(Infinity).find((n) => n && n.props && n.props['data-effort-mode'] === 'inherited');
+      ok(inheritedEffortTree.type === 'div' && !inheritedEffortTree.props.children.some((n) => n && n.type === 'button')
+        && inheritedEffortNote && inheritedEffortNote.type === 'span' && inheritedEffortNote.props.role === 'note'
+        && txt23(inheritedEffortNote.props.children).includes('随项目 · high'),
+        '审美二轮：未覆盖且项目默认有明确强度时，以只读说明「随项目」呈现，与随模型/不透传同一语法');
+      const voteDeletes = pEff.buttons.filter((b) => String(b.className || '').includes('rdp-item-vote-del'));
+      const deleteOrder = pEff.buttons.map((b, i) => (String(b.className || '').includes('rdp-item-vote-del') ? i : -1)).filter((i) => i >= 0);
+      const voteExecOrder = pEff.buttons.map((b, i) => (/^票 \d+ 执行工具$/.test(String(b['aria-label'] || '')) ? i : -1)).filter((i) => i >= 0);
+      ok(pEff.voteCaptions.length === 2 && pEff.voteCaptions.every((c) => txt23(c.children).includes('删除'))
+        && voteDeletes.length === 2 && deleteOrder.length === 2 && voteExecOrder.length === 2 && deleteOrder.every((di, i) => di < voteExecOrder[i])
+        && pEff.voteControlCounts.length === 2 && pEff.voteControlCounts.every((n) => n === 3),
+        'v2.3.1：删除按钮归属票号同行，票控件网格只余工具、模型与思考强度三项');
       ok(selEffortBtns.length >= 2 && primCalls.Menu.some((m) => m.selectedId === 'high' && m.portal === true),
         'v2.3.1：支持席位（codex:gpt-5）使用 Prim.Menu(portal:true) 展示可选思考强度');
       // 点击文献调研 EffortPicker 触发打开菜单并选中 medium → 保存 scoutEffort
@@ -1988,13 +2050,11 @@ const readyApi = {
       workerG.props.onClick();
       swTree = renderSwarm23();
       const verdictDockVisible = find23(swTree, (n) => String((n.props || {}).className || '').includes('rdp-verdict-dock')).length === 1;
-      const auditTabBtn = find23(swTree, (n) => n.type === 'button' && txt23((n.props || {}).children) === '隔离审计')[0];
-      ok(verdictDockVisible && !!auditTabBtn,
-        'v2.3.1：点击沙箱 Worker 后依然首屏固定展示人类裁决台，且右栏提供「隔离审计」选项卡');
-      auditTabBtn.props.onClick();
-      swTree = renderSwarm23();
-      const hasPreviewInAudit = find23(swTree, (n) => n.type === 'pre' && txt23((n.props || {}).children).includes('WORKER_RAW_PREVIEW_TOKEN')).length === 1;
-      ok(hasPreviewInAudit, 'v2.3.1：切换到「推式隔离审计」选项卡即刻展示推式隔离证明与原始证据预览');
+      const bottomDrawer = find23(swTree, (n) => String((n.props || {}).className || '').includes('rdp-bottom-drawer'))[0];
+      ok(verdictDockVisible && !!bottomDrawer && txt23(bottomDrawer.props.children).includes('盲审 Worker：codex'),
+        '方向 A：点击沙箱 Worker 后右栏常驻人类裁决台，底部节点检视抽屉随实际选中节点切换');
+      const hasPreviewInAudit = find23(swTree, (n) => String((n.props || {}).className || '').includes('rdp-quote') && txt23((n.props || {}).children).includes('WORKER_RAW_PREVIEW_TOKEN')).length === 1;
+      ok(hasPreviewInAudit, '方向 A：底部检视抽屉直接展示推式隔离来源与原始证据预览，无需另切页签');
 
       // ⑥ Codex 复审回归（P0-02 缺 socket.remoteAddress 拒绝 / N20 乱序快照不覆盖 / P2-21 部分注册回滚与断链恢复）
       ok(host.isLocalBridgeRequestAllowed({
@@ -2122,8 +2182,8 @@ const readyApi = {
         on: () => () => {},
       }, { repoRoot: repo });
       if (typeof connDisposeCb === 'function') connDisposeCb();
-      ok(webRegisteredCount === 3 && webUnmountedCount === 0,
-        'P2-21：connection 通道卸载后自动重挂 3 条 HTTP 备用路由，恢复通道可用性');
+      ok(webRegisteredCount === 4 && webUnmountedCount === 0,
+        'P2-21：connection 通道卸载后自动重挂 4 条 HTTP 备用路由，含项目范围');
 
       // P1-7：写穿失败（ok: false）必须记入 logger.error、通过 /executors 暴露 lastSyncStatus，且前端不得误报「已保存并同步」
       {
@@ -4639,11 +4699,12 @@ const readyApi = {
             let vDispB = await settle(render());
             ok(vDispB.texts.some((t) => t === '项目当前：16 条')
               && vDispB.texts.some((t) => t === '项目当前：关闭（纯空白）')
-              && vDispB.texts.some((t) => t === '项目当前：')
+              && vDispB.texts.some((t) => t === '项目默认阵容')
+              && !vDispB.texts.some((t) => t === '项目当前：' || t === '继承项目默认阵容')
               && vDispB.texts.some((t) => t.includes('claude · claude-sonnet-4-5 · high'))
               && vDispB.texts.some((t) => t.includes('agy · gemini-4-carbon-high · 随模型·high'))
               && !vDispB.texts.some((t) => t.includes('项目当前：agy')),
-              'R6 P1-5(8b)：divergeCount / divergeUseDeadEnds / reviewVotes 均精准展示「项目当前」差异提示，且内置强度模型 scout 不误报');
+              'R6 P1-5(8b)：divergeCount / divergeUseDeadEnds 展示「项目当前」差异；评审参考块统一为中性标签「项目默认阵容」，内置强度模型 scout 不误报');
 
             // 手输切换新路径 r6RepoB（未拉新快照前）→ 立即隐藏属于 r6RepoA 的所有「项目当前」提示
             vDispB.inputs.find((p) => String(p.className || '').includes('rdp-in-path')).onChange({ target: { value: r6RepoB } });
@@ -7006,6 +7067,9 @@ const readyApi = {
           const ta = swView.textareas[0];
           if (ta && ta.onChange) ta.onChange({ target: { value: '窗口 B 的草稿意见' } });
           swView = renderSwarmCas();
+          const goButton=swView.buttons.find(b=>String(b.className||'').includes('rdp-vbtn-go'));
+          goButton.onClick();
+          swView=renderSwarmCas();
           const submitBtn = swView.buttons.find((b) => String([].concat(b.children || []).join('')).includes('确认 GO'));
           if (submitBtn && submitBtn.onClick) submitBtn.onClick();
           for (let wi = 0; wi < 8; wi++) await tick();

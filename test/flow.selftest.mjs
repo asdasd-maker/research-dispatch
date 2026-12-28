@@ -4,6 +4,7 @@
 //
 // 三条硬约束与其它自检同款：不联网、不碰工作树（夹具全在 mktemp 副本里）、
 // 收尾给结论行。status/preview 用例需要 Git Bash（与 selftest_pending 同依赖）。
+import { boundHost } from './tools/bound-host.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -338,7 +339,7 @@ try {
 
   console.log('── 11) F1-6 / F1-7 装配期喊话真的被捕获 + 配置坏了工具仍在');
   process.env.RESEARCH_DISPATCH_DIAG = path.join(tmp, 'diag.log');
-  const idx = await import(pathToFileURL(path.join(SRC, 'lib', 'index.js')).href);
+  const idx = boundHost(await import(pathToFileURL(path.join(SRC, 'lib', 'index.js')).href));
   // 假 ctx：logger 是**函数**（cordis 形态 ctx.logger(name) → Logger），同时自身也带 .info/.error。
   const captured = [];
   const fakeLogger = (name) => ({
@@ -371,10 +372,8 @@ try {
     assert.equal(p.ok, false);
     assert.equal(p.reason, 'config-error');
   });
-  t('装配期错误真的进了 logger（旧写法 ctx.logger("error", msg) 会被丢）', () => {
-    const errs = captured.filter((c) => c.level === 'error').map((c) => c.text);
-    assert.ok(errs.length > 0, 'logger 一条都没收到：' + JSON.stringify(captured));
-    assert.ok(errs.some((x) => x.includes('座位表加载失败')), '实得：' + JSON.stringify(errs));
+  t('D01：挂载时不探测未授权项目的席位表', () => {
+    assert.equal(captured.some(c=>c.text.includes('座位表加载失败')),false);
   });
   t('装配成功时 info 留言也真的进了 logger（不是只落 console）', () => {
     const good = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-cfgok-'));
@@ -384,7 +383,7 @@ try {
     const defs = [];
     idx.apply(mkCtx(defs), { repoRoot: good, seatsFile: 'dispatch/seats.json' });
     const infos = captured.slice(before).filter((c) => c.level === 'info').map((c) => c.text);
-    assert.ok(infos.some((x) => x.includes('已加载')), '实得：' + JSON.stringify(infos));
+    assert.ok(infos.some((x) => x.includes('向导工具已注册')), '实得：' + JSON.stringify(infos));
     assert.equal(defs.length, 1);
   });
 

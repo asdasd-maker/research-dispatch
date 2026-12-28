@@ -1,0 +1,186 @@
+/* 第 4D 批：真实宿主极窄容器适配（仅容器宽度触发，不修改宽屏 Editorial 版式）。
+   .rdp-host-frame 由 Page 设置容器壳提供；容器宽度取自 DSH 实际内容槽，而非整页 viewport。 */
+.rdp-host-frame{display:block;width:100%;max-width:100%;min-width:0;container-type:inline-size;container-name:rdp-host}
+
+/* 330px 阈值：覆盖真实 DSH 外窗 390px（槽 106px）与外窗 600px（槽 316px）；离线 560px 对照不命中。 */
+@container rdp-host (max-width:330px){
+  /* 设置页：回收横向内边距，移除装饰性眉题/说明，主标题自然换行（不再被 inline-flex 挤成单字列）。 */
+  .rdp-host-frame .rdp.rdp-v4-settings{width:100%;max-width:100%;min-width:0;box-sizing:border-box;padding:8px 6px 18px;gap:10px;overflow-wrap:anywhere}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-hero{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0;width:100%;padding:0;border:0;border-radius:0;background:transparent}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-hero-top{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:6px;min-width:0;width:100%}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-head{flex:0 0 auto;width:100%;min-width:0;gap:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-settings-kicker,.rdp-host-frame .rdp.rdp-v4-settings .rdp-settings-sub{display:none}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-title{display:block!important;margin:0;width:100%;max-width:100%;font-size:16px;font-weight:650;line-height:1.35;letter-spacing:0;white-space:normal;overflow:visible;word-break:keep-all;overflow-wrap:normal}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-title .rdp-help-wrap,.rdp-host-frame .rdp.rdp-v4-settings .rdp-title>.rdp-help-btn{display:none}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-theme-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;width:100%;max-width:100%;box-sizing:border-box;padding:2px;border-radius:10px}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-theme-btn{width:100%;min-width:0;padding:4px 2px;border-radius:7px;font-size:11px;line-height:1.3;text-align:center;white-space:nowrap}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-fleet{display:flex;flex-direction:column;align-items:stretch;gap:3px;min-width:0;width:100%;max-width:100%;padding:8px 0 0;box-sizing:border-box}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-fleet-chip{display:flex;flex:0 0 auto;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:2px 4px;width:100%;max-width:100%;height:auto;min-height:18px;padding:1px 0;white-space:normal;overflow-wrap:anywhere;line-height:1.35;font-size:11.5px;box-sizing:border-box}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-fleet-cnt{white-space:normal;overflow-wrap:anywhere;font-size:11px}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-fleet-refresh{display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:0 0 auto;width:100%;max-width:100%;height:auto;min-height:32px;margin:3px 0 0;padding:5px 4px;border:1px solid var(--dsw-alias-border-l2,rgba(120,119,112,.22));border-radius:8px;font-size:11px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-fleet-refresh>span:first-child:has(.rdp-ico-wrap){display:none}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-state{width:100%;max-width:100%;padding:8px 6px;border-radius:9px;font-size:11px;line-height:1.5;overflow-wrap:anywhere;box-sizing:border-box}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-settings-flow,.rdp-host-frame .rdp.rdp-v4-settings .rdp-stages{display:flex;flex-direction:column;width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-project,.rdp-host-frame .rdp.rdp-v4-settings .rdp-stage-row{display:grid;grid-template-columns:minmax(0,1fr);row-gap:6px;column-gap:0;align-items:start;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-project{padding:0 0 10px}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-stage-row{padding:11px 0 12px}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-stage-intro{gap:3px;width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-stage-heading{display:flex;flex-wrap:wrap;align-items:center;gap:3px 4px;width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-stage-title,.rdp-host-frame .rdp.rdp-v4-settings .rdp-project .rdp-stage-title{flex:0 1 auto;min-width:0;max-width:100%;font-size:12.5px;line-height:1.4;letter-spacing:0;white-space:nowrap;overflow-wrap:normal}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-step-pill{min-width:28px;height:19px;padding:0 4px;font-size:10.5px}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-stage-desc{display:none}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-stage-controls,.rdp-host-frame .rdp.rdp-v4-settings .rdp-project .rdp-stage-controls{width:100%;max-width:100%;min-width:0;gap:6px}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-project-field{gap:4px;width:100%;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-project-row{display:flex;flex-direction:column;align-items:stretch;gap:6px;width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-project-row .rdp-in-path{flex:0 0 auto;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-project-row .rdp-browse-btn,.rdp-host-frame .rdp.rdp-v4-settings .rdp-browse-btn{width:100%;max-width:100%;min-width:0;height:auto;min-height:32px;box-sizing:border-box;justify-content:center;white-space:normal;line-height:1.35}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-ws-strip{display:flex;flex-direction:column;align-items:stretch;gap:4px;width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-ws-cap{white-space:normal;overflow-wrap:anywhere;font-size:11px;line-height:1.4}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-ws-pill{width:100%;max-width:100%;height:auto;min-height:26px;padding:4px 6px;white-space:normal;overflow-wrap:anywhere;line-height:1.35;text-align:left;justify-content:flex-start;box-sizing:border-box;font-size:11px}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-stage-field,.rdp-host-frame .rdp.rdp-v4-settings .rdp-stage-vote{display:flex;flex-direction:column;gap:4px;width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-field-label{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;min-width:0;max-width:100%;font-size:11.5px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-field-controls,.rdp-host-frame .rdp.rdp-v4-settings .rdp-vote-controls{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:4px;align-items:stretch;width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-field-controls>.rdp-pick,.rdp-host-frame .rdp.rdp-v4-settings .rdp-field-controls>.rdp-effort-pick,.rdp-host-frame .rdp.rdp-v4-settings .rdp-vote-controls>.rdp-pick,.rdp-host-frame .rdp.rdp-v4-settings .rdp-vote-controls>.rdp-effort-pick{grid-column:auto!important;width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-pick-btn,.rdp-host-frame .rdp.rdp-v4-settings .rdp-effort-btn{display:flex;align-items:center;justify-content:space-between;gap:3px;width:100%;max-width:100%;min-width:0;height:auto;min-height:32px;padding:5px 6px;border-radius:8px;font-size:11px;line-height:1.3;box-sizing:border-box}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-pick-lead{gap:3px;min-width:0;max-width:100%;overflow:visible}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-pick-label{min-width:0;max-width:100%;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;line-height:1.3}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-pick-caret{flex:0 0 auto}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-effort-note{display:inline-flex;align-items:flex-start;height:auto;min-height:26px;padding:4px 0;font-size:11px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;max-width:100%;box-sizing:border-box}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-items{width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-item{display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-items:stretch;gap:4px;width:100%;max-width:100%;min-width:0;padding:7px 0;box-sizing:border-box}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-label{flex-wrap:wrap;align-items:center;gap:3px 4px;font-size:11.5px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-ctl{display:flex;align-items:center;width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-in-num{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-inherit{display:inline-flex;max-width:100%;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35;padding:1px 4px}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-empty{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:flex-start;gap:3px 5px;min-width:0;max-width:100%;padding:8px 6px;font-size:11px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-slot-pills{display:inline-flex;flex-wrap:wrap;gap:3px;min-width:0;max-width:100%}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-review-editor{width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-review-toolbar{justify-content:flex-start;width:100%;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-review-editor .rdp-add-wrap{justify-content:stretch;margin-top:10px;width:100%;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-review-editor .rdp-add{flex:0 0 auto;width:100%;max-width:100%;min-width:0;height:auto;min-height:32px;padding:5px 6px;box-sizing:border-box;justify-content:center;white-space:normal;line-height:1.35}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-vote-caption{flex-wrap:wrap;align-items:flex-start;gap:3px;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-item-vote-del{height:auto;min-height:26px;padding:4px 5px;line-height:1.3}
+  /* 设置页内嵌回退入口与容器 */
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-topology-entry{display:flex;flex-direction:column;align-items:stretch;gap:5px;width:100%;max-width:100%;min-width:0;margin-top:8px;padding:9px 0;box-sizing:border-box}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-topology-entry-main{width:100%;max-width:100%;min-width:0;flex:1 1 auto}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-topology-entry-head{align-items:flex-start;gap:3px 4px;width:100%;min-width:0}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-topology-entry-title{min-width:0;font-size:11.5px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-topology-entry-detail,.rdp-host-frame .rdp.rdp-v4-settings .rdp-topology-entry-fallback-note{width:100%;max-width:100%;min-width:0;font-size:10.5px;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-topology-entry button,.rdp-host-frame .rdp.rdp-v4-settings .rdp-topology-entry .rdp-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;width:100%;max-width:100%;min-width:0;height:auto;min-height:32px;padding:5px 4px;box-sizing:border-box;font-size:11px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-topology-fallback{width:100%;max-width:100%;min-width:0;margin-top:10px;padding-top:10px;box-sizing:border-box}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-topology-fallback-cap{margin-bottom:5px;font-size:10.5px;line-height:1.5;overflow-wrap:anywhere}
+  /* 保存栏：状态独占一行，动作纵向满宽；主按钮保持完整可点。 */
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-foot{position:sticky;bottom:0;display:flex;flex-direction:column;align-items:stretch;gap:6px;width:100%;max-width:100%;min-width:0;margin-top:4px;padding:7px 5px;border-radius:9px;box-sizing:border-box}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-foot-msg{display:flex!important;align-items:flex-start!important;flex-wrap:wrap;gap:3px 4px!important;width:100%;max-width:100%;min-width:0;margin-right:0;font-size:11px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-foot-ctl{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+  .rdp-host-frame .rdp.rdp-v4-settings .rdp-foot-ctl>button,.rdp-host-frame .rdp.rdp-v4-settings .rdp-foot .rdp-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;width:100%;max-width:100%;min-width:0;height:auto;min-height:34px;padding:6px 5px;border-radius:8px;font-size:12px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;text-align:center;box-sizing:border-box}
+
+  /* 嵌入回退：顶栏、状态、按钮与候选条全部收成单列；阶段轨独占整行并保留内部横向滚动。 */
+  .rdp-host-frame .rdp-swarm-shell.is-embedded{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded *{box-sizing:border-box}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-studio-main{display:flex;flex-direction:column;align-items:stretch;width:100%;max-width:100%;min-width:0;overflow:visible}
+
+  /* 嵌入正文：单列铺满可用容器；横向滚动只允许发生在阶段轨/画布/胶片内部。 */
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-swarm-body{display:flex;flex-direction:column;align-items:stretch;flex:0 0 auto;gap:0;width:100%;max-width:100%;min-width:0;min-height:0;overflow:visible}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-workbench{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail{overflow:visible}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-workbench{padding:8px 4px 10px;overflow:visible}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-workbench .rdp-canvas-card{width:100%;max-width:100%;min-width:0;height:300px;min-height:300px;overflow:hidden}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-workbench .rdp-canvas-viewport{width:100%;max-width:100%;min-width:0;overflow-x:auto;overflow-y:hidden}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-workbench .rdp-bottom-drawer{width:100%;max-width:100%;min-width:0;padding:8px 6px;overflow:visible}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-verdict-head,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-verdict-head-row,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-verdict-body,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-drawer-hd,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-drawer-grid,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-drawer,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-quote{max-width:100%;min-width:0;width:100%;box-sizing:border-box}
+
+  /* 嵌入正文复查：候选头与胶片控制本身也在 94px 内换行；只有胶片轨道保持内部横滚。 */
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-chead{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:4px;width:100%;max-width:100%;min-width:0;padding:10px 6px 8px;flex:0 0 auto;box-sizing:border-box}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-chead-main{width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-chead-title{width:100%;max-width:100%;margin:3px 0 0;font-size:15px;line-height:1.35;letter-spacing:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-chead-meta{display:flex;flex-wrap:wrap;gap:2px 6px;width:100%;max-width:100%;min-width:0;margin-top:4px;font-size:10.5px;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-chead-score{display:flex;flex:0 0 auto;flex-wrap:wrap;align-items:baseline;gap:2px 6px;width:100%;max-width:100%;min-width:0;text-align:left}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-chead-score small{margin:0;font-size:9.5px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-chead-score-val{min-width:0;max-width:100%;line-height:1}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-chead-score-val strong{font-size:20px;line-height:1.1}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-chead-score-val span{margin-left:2px;font-size:11px;line-height:1.1}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-bottom-zone{display:flex;flex-direction:column;align-items:stretch;width:100%;max-width:100%;min-width:0;overflow:visible}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-filmstrip{display:flex;flex-direction:column;align-items:stretch;gap:0;width:100%;max-width:100%;min-width:0;min-height:0}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-filmstrip-hd,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-bottom-zone.is-inspector .rdp-filmstrip-hd{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:4px;width:100%;max-width:100%;min-width:0;padding:8px 6px;border-right:0;border-bottom:.5px solid var(--v4-line-1);box-sizing:border-box}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-filmstrip-top{width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-filmstrip-top strong,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-filmstrip-top span{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-filmstrip-filters{display:flex;flex-wrap:wrap;align-items:flex-start;gap:3px;width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-strip-filter{flex:0 1 auto;width:auto;max-width:100%;min-width:0;height:auto;min-height:24px;padding:3px 5px;font-size:10px;line-height:1.3;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-drawer-toggle,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-bottom-zone.is-inspector .rdp-drawer-toggle{align-self:flex-start;width:auto;max-width:100%;min-width:0;height:auto;margin:0;padding:3px 0;color:var(--v4-ink-3);font-size:10.5px;line-height:1.4;white-space:normal;overflow-wrap:anywhere;text-align:left}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-bottom-zone.is-inspector .rdp-drawer-toggle{color:var(--v4-accent)}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-filmstrip-cards{display:flex;align-items:stretch;gap:6px;width:100%;max-width:100%;min-width:0;padding:6px 6px 8px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;touch-action:pan-x pan-y;scrollbar-width:thin;scroll-padding-inline:6px;box-sizing:border-box}
+
+  /* 富状态离线回退：裁决/评分/证据卡在剩余宽度内继续单列折行，无固定最小内容宽。 */
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-dock,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-side-evidence,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-drawer,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-empty-wrap{padding:8px 5px;gap:5px;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-head,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-head-row{display:flex;flex-direction:column;align-items:stretch;gap:4px;width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-head-id,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-title{width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-title{font-size:14px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-kicker{display:flex;flex-wrap:wrap;align-items:flex-start;gap:2px 4px;width:100%;max-width:100%;min-width:0;font-size:10.5px;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-kicker-l{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 3px;max-width:100%;min-width:0;white-space:normal}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-version-pill{display:inline-flex;flex-wrap:wrap;max-width:100%;min-width:0;margin-left:0;height:auto;padding:1px 4px;font-size:10px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-scoreline{display:flex;flex-direction:column;flex-wrap:wrap;align-items:flex-start;justify-content:flex-start;gap:2px;width:100%;max-width:100%;min-width:0;margin-top:6px;white-space:normal;overflow-wrap:anywhere}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-scoreline .rdp-verdict-score-meta,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-scoreline .rdp-verdict-big-score,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-scoreline .rdp-verdict-big-denom,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-score-cap{margin-left:0;max-width:100%;font-size:10.5px;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-big-score{font-size:16px!important;line-height:1.35;letter-spacing:0}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-kv{display:flex;flex-direction:column;gap:3px;width:100%;max-width:100%;min-width:0;margin-top:6px;padding-top:6px}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-kv-row{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 5px;width:100%;max-width:100%;min-width:0;font-size:11px;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-kv-row dt,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-kv-row dd{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-current{display:inline-flex;align-items:center;flex-wrap:wrap;max-width:100%;min-width:0;height:auto;min-height:21px;padding:2px 6px;white-space:normal;line-height:1.35;box-sizing:border-box}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-action,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-submit,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-btns{display:flex;flex-direction:column;flex-wrap:wrap;align-items:stretch;gap:4px;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-action button,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-submit button,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-action .rdp-btn,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-submit .rdp-btn{width:100%;max-width:100%;min-width:0;height:auto;min-height:32px;padding:5px 4px;font-size:11px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-verdict-body,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-evidence-scroll,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-evidence-hd,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-side-evidence{width:100%;max-width:100%;min-width:0;gap:5px;box-sizing:border-box}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-evidence-hd{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-start}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-evidence-hd .rdp-evidence-sub{flex:0 1 auto;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-radar-wrap{display:flex;flex-direction:column;align-items:stretch;gap:6px;width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-radar-svg{display:block;width:100%;max-width:132px;height:auto;aspect-ratio:1;margin:0 auto;flex:0 0 auto;overflow:hidden}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-dim-list,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-dim-row{display:flex;flex-direction:column;gap:3px;width:100%;max-width:100%;min-width:0}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-dim-top{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:2px 4px;width:100%;max-width:100%;min-width:0;font-size:11px;line-height:1.4;white-space:normal}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-dim-label{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 3px;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-dim-val{flex:0 0 auto;margin-left:auto;font-size:11px;line-height:1.4;white-space:normal}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-dim-bar{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-dim-why,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-drawer-kicker,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-drawer-title,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-evidence-cap,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail .rdp-kv-v{width:auto;max-width:100%;min-width:0;font-size:10.5px;line-height:1.4;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+}
+/* 真实 DSH 外窗 760px（插件槽 476px）的嵌入回退只差 1px 边框盒宽：仅在宿主中等容器收紧 border-box，不触及离线 560px 对照。 */
+@container rdp-host (min-width:331px) and (max-width:480px){
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-verdict-empty-wrap{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
+}
+
+/* 嵌入回退顶栏与阶段轨在宿主槽 ≤490px 统一使用单列堆叠/内部横滚：真实 390/600 由上面 ≤330px 规则叠加设置页极窄压缩；真实 760（槽476px）只调整回退顶栏，设置页保持 Editorial；离线 560px 对照不命中。 */
+@container rdp-host (max-width:490px){
+  .rdp-host-frame .rdp-swarm-shell.is-embedded{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded *{box-sizing:border-box}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-studio-main{display:flex;flex-direction:column;align-items:stretch;width:100%;max-width:100%;min-width:0;overflow:visible}
+  .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-right-rail,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-verdict-empty-wrap{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar{position:sticky;top:0;display:flex;flex-direction:column;align-items:stretch;flex-wrap:wrap;gap:5px;width:100%;max-width:100%;min-width:0;height:auto;min-height:0;padding:6px 4px;overflow:visible;z-index:2}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-swarm-bar{display:contents}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-context-main{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;flex:0 0 auto;gap:2px;width:100%;max-width:100%;min-width:0;order:1}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-brand-mark{display:none}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-crumb-sep{display:none}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-context-item,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-context-project,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-context-topic{display:flex;flex:0 0 auto;align-items:center;flex-wrap:wrap;gap:2px 3px;width:100%;max-width:100%;min-width:0}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-context-value{display:-webkit-box!important;width:100%;max-width:100%!important;min-width:0;font-size:11px!important;line-height:1.35;white-space:normal;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-context-actions{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;flex:0 0 auto;gap:4px;width:100%;max-width:100%!important;min-width:0;margin-left:0;order:2;overflow:visible!important}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-context-statuses{display:flex;flex-direction:column;align-items:flex-start;gap:2px;flex:0 0 auto;width:100%;max-width:100%;min-width:0;overflow:visible}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-context-status,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-context-todo{display:flex;align-items:flex-start;gap:3px;flex:0 0 auto;width:100%;max-width:100%;min-width:0;height:auto;min-height:0;padding:0;border:0;border-radius:0;font-size:10.5px;line-height:1.4;white-space:normal;overflow:visible;overflow-wrap:anywhere;word-break:break-word}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-context-status>span:last-child,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-context-todo>span:last-child{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-context-buttons{display:flex;flex-direction:column;align-items:stretch;flex:0 0 auto;gap:3px;width:100%;max-width:100%;min-width:0}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-context-buttons button,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-context-buttons .rdp-btn{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 0 auto;width:100%;max-width:100%;min-width:0;height:auto;min-height:32px;padding:5px 4px;font-size:11px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;text-align:center}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-ideas-strip{display:flex;flex-wrap:wrap;align-items:flex-start;gap:3px;flex:0 0 auto;width:100%;max-width:100%;min-width:0;margin-left:0;order:3;overflow:visible}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-idea-chip,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-ideas-more .rdp-idea-chip{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 4px;width:auto;max-width:100%;min-width:0;height:auto;min-height:26px;padding:3px 6px;font-size:10.5px;line-height:1.35;text-align:left;white-space:normal;overflow-wrap:anywhere}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-rank-main{max-width:100%;flex:0 1 auto}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-ideas-more{position:static;width:100%;max-width:100%;min-width:0;overflow:visible}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-topic-menu{position:relative;flex:0 0 auto;width:100%;max-width:100%;min-width:0;margin-left:0;order:4}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-topic-menu-btn{display:inline-flex;align-items:center;justify-content:space-between;gap:3px;width:100%;max-width:100%;min-width:0;height:auto;min-height:30px;padding:4px 5px;font-size:11px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-topic-menu-pop{position:static;display:flex;flex-direction:column;align-items:stretch;gap:3px;width:100%;max-width:100%;min-width:0;margin-top:3px;padding:4px;overflow:visible}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-topic-pill,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-theme-btn,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-theme-seg{max-width:100%;min-width:0}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-topic-pill{display:inline-flex;width:100%;height:auto;min-height:28px;padding:4px 5px;font-size:11px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;text-align:left;justify-content:flex-start}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-theme-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;width:100%;order:5;padding:2px;border-radius:10px;box-sizing:border-box}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-theme-btn{width:100%;padding:4px 2px;border-radius:7px;font-size:11px;line-height:1.3;white-space:nowrap;text-align:center}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-rail-embedded{position:static;display:flex;flex-direction:row;flex-wrap:nowrap;align-items:stretch;gap:5px;flex:0 0 auto;width:100%;max-width:100%;min-width:0;height:auto;min-height:0;margin:2px 0 0;padding:3px 2px 8px;order:10;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;touch-action:pan-x pan-y;scrollbar-width:thin;-webkit-overflow-scrolling:touch;box-sizing:border-box}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-rail-embedded .rdp-stage-card,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-rail-embedded .rdp-stage-card.is-active{position:relative;display:flex;flex:0 0 62px;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:2px;width:62px;min-width:62px;max-width:62px;height:auto;min-height:42px;padding:4px 4px 5px;border-radius:8px;white-space:normal}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-rail-embedded .rdp-stage-top{display:flex;align-items:center;justify-content:flex-start;gap:4px;width:100%;height:auto}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-rail-embedded .rdp-stage-id{display:inline;font-size:10.5px;line-height:1.3}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-rail-embedded .rdp-stage-name,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-rail-embedded .rdp-stage-card.is-active .rdp-stage-name{position:static;left:auto;right:auto;bottom:auto;display:block;width:100%;max-width:100%;margin:0;font-size:10px;line-height:1.3;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-rail-embedded .rdp-stage-cnt{display:none}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-sync-warning,.rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-context-switcher{width:100%;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
+    .rdp-host-frame .rdp-swarm-shell.is-embedded .rdp-topbar .rdp-topic-menu:not([open]) .rdp-topic-menu-pop{display:none}
+}

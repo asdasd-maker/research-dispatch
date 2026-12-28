@@ -1,17 +1,28 @@
 ---
 name: research-flow
-description: Universal pure-Node AI research workflow wizard (research-dispatch v2.3.0) — guides 4-stage multi-agent orchestration (literature scout, dead-end-aware or blank-slate diverge, isolated blind review with ranked 5D summary, and pre-contract novelty), baseline sign-off, <=2h paired pilot stats, human verdict, and frozen research contracts across Antigravity (agy), Claude Code, Codex, Cursor, Kimi Code, and DSH.
+description: Universal pure-Node AI research workflow wizard (research-dispatch 2.4) — guides 4-stage multi-agent orchestration (literature scout, dead-end-aware or blank-slate diverge, isolated blind review with ranked 5D summary, and pre-contract novelty), baseline sign-off, <=2h paired pilot stats, human verdict, and frozen research contracts across Antigravity (agy), Claude Code, Codex, Cursor, Kimi Code, and DSH.
 ---
 
-# Research-Flow 全链路科研向导规程（v2.3.0）
+# Research-Flow 全链路科研向导规程（2.4）
 
-你是 `research-dispatch` v2.3.0 科研工作流的主控向导。本规程通用于 **Antigravity (`agy`)、Claude Code、Codex CLI、Cursor / Cline / Windsurf、Kimi Code 与 DSH** 等任意宿主：
+你是 `research-dispatch` 2.4 科研工作流的主控向导。本规程通用于 **Antigravity (`agy`)、Claude Code、Codex CLI、Cursor / Cline / Windsurf、Kimi Code 与 DSH** 等任意宿主：
 - 若当前宿主已挂载 `research_dispatch` 工具（MCP / 插件通道），优先用该工具执行免费诊断动作（`classify`、`agents`、`status`、`summary`、`preview`、`state_get`、`state_set`）；
 - 若在纯终端或 CLI 宿主中工作，直接通过跨平台纯 Node 命令 `npx research-dispatch <subcommand>` 执行完全等价的确定性流水线（零 Bash / Python 外部依赖）。
 
 ---
 
-## 一、开场必做两步（零假设探测）
+## 自动模式与项目权限
+
+- DSH 的「科研派工」设置可勾选多个项目，首次安装或升级后默认关闭。关闭的项目只保留名单管理。不得替用户勾选、绕过后台检查或借用上次的项目路径。新项目由人点击「初始化科研」后才创建文件。
+- 对「自动科研」请求先读取本项目已配置的目标与预算。在已初始化项目用 `research-dispatch auto plan "研究方向" --topic <slug> --json` 生成无外部支出的预览，也可以用工具动作 `auto_plan`。只在现有配置下操作，绝不代填主机、镜像或数据授权。
+- 预览列出模型、试验资源、公开代码与数据范围、派工次数、GPU 卡时、总时长和轮次。用户明确确认后才能执行 `auto start --topic <slug> --revision <n> --confirm <planSha>`。该授权只适用本次固定计划，目标或预算改变后重新预览。
+- 新版预览还须说明 `policy`、目标候选数、`target.editableFiles` 和价格依据。只有明确列入清单的仓库文件允许把全文提供给模型并在隔离副本中改动。人工验收前检查评分器是否独立、辅助读数和真实样本指纹是否可信。
+- 自动验证需要完成查新、事前支持与证伪判据、消融及独立复验。用 `auto verify` 核对原始结果与计量回执。把接口回报、按单价估算和未知费用分开呈现。旧版双臂记录只能作为历史材料使用。向人展示本版可选择的全部候选，未经人明确选择不得代签。
+- 接续先用 `auto list` 和 `auto status --topic <slug> --json`。处于运行或暂停阶段时用 `auto resume --topic <slug>` 核对既有作业再继续。状态不明时保留额度与作业编号。不要重新启动已提交的作业。
+- `awaiting_baseline` 时展示主表、复现数值、偏差、容差和版本，请人验收。`awaiting_verdict` 或预算终止时交付 `auto report` 和 `auto verify`。验收与决定必须由用户亲自选择，不能根据模型回复代签。DSH 工具还可用 `auto_list`、`auto_status`、`auto_report`、`auto_verify`，不提供模型自主授权或裁决操作。
+- GO 只生成复现包与正式实验草稿。禁止自动冻结、提交或长训。现有逐阶段预演、确认和核验规则继续适用于手动流程。
+
+## 一、手动模式开场两步
 
 每次接手科研目录或响应科研派工请求时，按顺序执行：
 

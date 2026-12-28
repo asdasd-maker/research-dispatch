@@ -1,15 +1,25 @@
 # research-dispatch
 
-**Universal Pure-Node AI Research Workflow Engine (`v2.3.1`)**
-*Literature Scout (LaTeX/Markdown-First) → Baseline Repro Gate → Dual-Mode Divergence → Out-of-Repo Multi-Agent Blind Review & Ranked 5D Summary → Pre-Contract Novelty & Paired `2σ` Pilot Stats → Human Verdict → Frozen Experiment Contract.*
+**自动科研与隔离派工 · 2.4.1-rc.2 本地候选版本**
 
-普适纯 Node 科研流程引擎：把「文献调研成池（优先抓取 arXiv LaTeX/Markdown 免 PDF 乱序）→ 基线复现签字 → 双模式候选发散（默认 10 条，支持挂载死胡同记忆或纯空白零锚定模式）→ 仓外物理隔离的多 Agent 盲审与五维 `/25` 自动 Ranking 总表 → 单工单隔离前置查重与 ≤2h Pilot 配对统计探针 → 人类唯一裁决 → 实验与消融契约哈希冻结」做成一套**零外部脚本依赖、跨主流 AI 编程宿主开箱即用**的确定性流水线。
+从一句研究方向生成带总预算的计划。插件选择并复现基线，等待人验收，随后独立发散、合并候选、盲审、查新、生成代码改动、跑对照实验和独立复验。最终由人决定是否投入正式研究。
 
-> **English Overview**: `research-dispatch` v2.3.1 is a host-agnostic, zero-Bash / zero-Python Node.js (`>=20`) research workflow engine. Run `npx research-dispatch init` inside any repository to scaffold `AGENTS.md`, `CLAUDE.md` (`@AGENTS.md`), `skills/research-flow/SKILL.md`, and `dispatch/seats.json`—ready immediately for **Antigravity (`agy`)**, **Claude Code**, **Codex CLI**, **Cursor / Cline / Windsurf**, **Kimi Code**, and **DeepSeek Harness (DSH)**. External CLI workers across all 4 AI stages (`scout`, `diverge`, `review`, `novelty`) execute inside ephemeral `os.tmpdir()` sandboxes outside your `.git` tree so root `AGENTS.md` / `CLAUDE.md` and sibling briefs never leak into worker prompts.
+自动模式现在为每项假设预先登记支持信号、独立失败条件和消融干预。执行器分别运行基线、完整方法和消融，并从冻结评分器的实际样本检查独立性。查新不全、机制高度重合或复验样本重叠时暂停该候选。费用分列接口回报、按单价估算和未知项。可在配置中指定仓库副本允许改动的文件及 1–10 个目标候选。详见[验证规范与升级说明](docs/VALIDATION.md)。
+
+请从 [自动科研操作指南](docs/AUTOMATION.md) 开始。它说明了项目启用范围、执行环境、授权上限、复现、暂停、恢复和裁决。**升级后 DSH 项目默认全关**，在设置中打开「科研派工」，勾选并保存项目，然后回到对应会话。独立 CLI 不受这个名单限制。
+
+```powershell
+research-dispatch init --topic demo
+# 按指南配置 dispatch/automation.json，先核对预览，不启动任务
+research-dispatch auto plan "研究自适应积分步长，在误差不超过 0.02 m 时降低耗时" --topic demo --json
+research-dispatch auto status --topic demo --json
+```
+
+核心派工和统计使用 Node.js。自动实验的实际执行环境还需准备容器镜像、Docker 和适用的解释器。远端另需 SSH。
 
 ---
 
-## 核心特性（v2.3.1）
+## 手动流程和共享组件
 
 - **四大 AI 阶段全流程独立编排（`scout` / `diverge` / `review` / `novelty`）**：
   - **S0 文献调研（`scout`）**：自动读取 `roles/scout.md`、注入已有文献去重清单、要求优先提取 arXiv LaTeX/HTML/Markdown 源码信息，自动切分多卡、逐张执行 `check-paper`（坏卡隔离至 `rejected/`），支持 `--pool` 一键刷新 `papers/cards/_pool.md`。
@@ -20,9 +30,9 @@
   - 原生支持 **`codex`（Codex CLI）**、**`claude`（Claude Code）**、**`dsh`（DeepSeek Harness）**、**`agy`（Antigravity CLI，`--output-format text --disable-slash-commands`）**、**`kimi`（Kimi Code，`--output-format text`）** 五大真实 CLI 工具（底层仍兼容编程式 `api` / `delivery` 座位）。
   - 毫秒级本地配置与模型目录扫描（零密钥值读取）：自动聚合 `~/.codex/{config.toml,models_cache.json,cc-switch-model-catalog.json}`、`~/.claude/settings.json`（含 `ANTHROPIC_*MODEL` / `CLAUDE_CODE_SUBAGENT_MODEL` / `availableModels`）、`~/.dsh/{settings.yaml,storages/*catalog*.json}` 与 `cordis.patch.yml` 模型 ID、`~/.gemini/antigravity-cli/{settings.json,cache/models_cache.json}`（支持 `agy models` 异步实时刷新缓存）、`~/.kimi/config.toml`（顶层与 `[models.*]` 节）。
 - **仓外临时目录物理隔离（`os.tmpdir()`）**：全部外部 CLI 子进程默认在系统临时目录（项目 `.git` 树之外）启动，向上遍历父目录永远读不到项目根 `AGENTS.md` 或 `CLAUDE.md`。
-- **DSH `dsh-claude-style` 极简编排工作台 + 可平移缩放 `/swarm` 科研拓扑星图（v2.3.0）**：
+- **DSH 按项目启用的科研工作区**
   - **官方原语与离线矢量双栖**：安全接入 `@deepseek-ai/dsh-client-ui-primitives`（`Button`、`Switch`、`Menu`、`Tag`、`StateDot`、`Icon*`）及 `uiWorkspace.pickDirectory` 原生文件夹选择，离线自检环境自动降级为 1.5px 精细矢量 SVG 与无障碍 HTML，零原生 `<select>`、零刺眼渐变与 Unicode 伪图标，全量数值启用 `tabular-nums`。
-  - **双栖入口与交互式平移缩放画布**：既可在 DSH 左栏「科研派工」设置页切换 `[ 阵容编排 | 科研拓扑 ]`，也可在会话右上角点击「科研拓扑」状态胶囊展开全屏 `conversation.view` 画布（支持滚轮缩放 `0.65x–1.65x`、背景拖拽平移与右下角悬浮复位条，原生通过 `connection.rpc` + HTTP 双栈驱动 Electron 与 Web）。
+  - **按会话打开**。已启用的项目可以从新会话工作区选择行、会话顶栏或项目详情打开。弹出工作区内可以切换「自动研究」和「科研拓扑」。非科研项目不显示任务入口。
   - **S0→S6 联动拓扑与人类唯一裁决台**：顶部八阶段进度轨联动四列三次贝塞尔扇出图（四类节点专属矢量图标 + `working` 连线流动微光脉冲），右侧内置人工 `GO / REVISE / KILL` 原子签写台，自动拉黑 `.dsh/profiles/*` 内部目录并在保存时写穿 `dispatch/seats.json`。
 
 ---
@@ -33,8 +43,8 @@
 # 方式 A：在科研项目内作为开发依赖安装（推荐）
 npm i -D git+https://github.com/asdasd-maker/research-dispatch.git
 
-# 方式 B：从 GitHub Release 离线归档安装
-npm i -D ./research-dispatch-2.3.1.tgz
+# 本地候选版本使用交付的安装包，远程仓库可能未包含当前工作树
+npm i -D ./research-dispatch-2.4.1-rc.2.tgz
 
 # 方式 C：克隆仓库后全局 link（多课题共用）
 git clone https://github.com/asdasd-maker/research-dispatch.git
@@ -56,6 +66,7 @@ npx research-dispatch init --topic my-topic
 - `CLAUDE.md`：单行 `@AGENTS.md` 引用桥接（让 Claude Code 与其它遵循 `AGENTS.md` 的宿主零分叉共享同一份规范）；
 - `skills/research-flow/SKILL.md`：交互式向导技能（「开始科研 / 继续科研」）；
 - `dispatch/seats.json`：单一真源座位与四阶段阵容配置（`scout` / `diverge` / `review` / `novelty`）；
+- `dispatch/automation.example.json` 和 `dispatch/metric-latency.example.json` 提供未授权的执行配置与指标示例。
 - `roles/{scout,diverger,reviewer,novelty}.md`：四个阶段的独立角色提示词；
 - `papers/novelty/`、`baselines/TEMPLATE.{REPRO,BRIEF_BLOCK}.md`、`contract/{TEMPLATE,CHANGELOG}.md`、`ideas/my-topic/dead-ends.md`。
 
@@ -65,7 +76,7 @@ npx research-dispatch init --topic my-topic
 | **Claude Code** | 启动自动加载根 `CLAUDE.md`（`@AGENTS.md`）与 `skills/`；当流水线后台调用 `claude -p` 跑调研/发散/盲审/查重时，子进程运行在 `os.tmpdir()` 仓外空目录，不会递归读取项目根 `CLAUDE.md`。 |
 | **Codex CLI / Kimi Code** | 自动读取根 `AGENTS.md` 担任主控编排；后台派工调用物理脱离 `.git` 树，保证每张工单零先验泄露。 |
 | **Cursor / Cline / Windsurf** | 主会话遵循根 `AGENTS.md` 规程，通过内置终端执行 `npx research-dispatch` 全套纯 Node 闸门（Windows PowerShell / macOS / Linux 原生直跑）。 |
-| **DeepSeek Harness (DSH)** | 执行 `dsh plugin --profile desktop add "link:/abs/path/to/research-dispatch"` 并重启桌面端，额外获得左栏「科研派工 · 全流程阵容」五分区设置面板（保存自动写穿 `dispatch/seats.json`）与内置 `research_dispatch` 向导工具。 |
+| **DeepSeek Harness (DSH)** | 安装到选定的 profile 后，进入「科研派工」设置勾选并保存项目。关闭的项目只保留名单管理。 |
 
 ---
 
@@ -218,13 +229,12 @@ npx research-dispatch check-contract contract/exp01.md --re-record --reason "修
 
 ## DeepSeek Harness (DSH) 插件能力说明
 
-当通过 `dsh plugin --profile desktop add "link:/abs/path/to/research-dispatch"` 挂载进 DSH 时：
-1. **「科研派工 · 全流程阵容」五分区设置面板（`lib/client.js` → `settings.section`）**：
-   - 按科研闭环依次提供 **`工作流项目`**（项目路径）、**`文献调研`**（S0）、**`想法发散`**（S2：执行工具、模型、单轮默认条数 `1–50`、历史死胡同过滤开关）、**`多票评审`**（S4：自由增删票与同工具多票）与 **`前置查重`**（S4.5）。
-   - 执行工具精选五大真实 CLI（`codex` / `claude` / `dsh` / `agy` / `kimi`），模型弹层常驻搜索框、支持手输任意自定义模型名回车即选、支持一键恢复工具默认模型。
-   - **保存写穿同步**：点击底部「保存」自动通过 `syncPanelLineupToSeats` 将四阶段阵容写回项目 `dispatch/seats.json` `lineup`，桌面端与命令行无缝共享。
-2. **向导工具 `research_dispatch`（`lib/flow-tools.mjs`）**：暴露 `classify`、`agents`、`status`、`summary`、`preview`、`state_get`、`state_set` 七类零花钱动作（自动附带四阶段 `lineup` 与 `stages` 快照）。
-3. **交互式技能 `research-flow`（`skills/research-flow/SKILL.md`）**：按确定性问序引导全流程，真实调用模型计费前必先 `--dry` / `preview` 免费预演并等待人工确认。
+要在本机启用源码版，可用 `dsh plugin --profile desktop add "link:/abs/path/to/research-dispatch"` 挂载本地插件。替换为你自己的绝对路径和目标 profile，重启宿主。启用只保存当前用户的项目名单，旧的全局路径和已有配置不会自动开通权限。
+
+- 普通子目录继承启用状态，独立 DSH 项目或嵌套 Git 仓库需另行选择。会话、阵容、任务、裁决和缓存按当前项目隔离。身份未知时拒绝读取和派工。
+- 模型配置沿用四阶段阵容。点击「保存」按版本写回当前项目 `dispatch/seats.json`。自动任务可在项目配置里进一步指定独立发散和代码执行位。
+- 对话向导 `research_dispatch` 保留分类、探测、汇总、预览与断点动作，另有 `auto_plan`、`auto_list`、`auto_status`、`auto_report`、`auto_verify`。预算授权、基线签字与终裁由人通过界面或 CLI 操作。
+- 手动模式先预演再确认单次调用，自动模式在预算和权限范围内执行。取消项目启用后停止该项目的新派工。
 
 ---
 
@@ -239,39 +249,37 @@ npx research-dispatch check-contract contract/exp01.md --re-record --reason "修
 | `research-dispatch/validators` | `./lib/validators.mjs` | `checkAnchor`、`extractCardVerdict`、`checkCardFile`、`scanPendingVerdicts`、`summarizeTopic`、`maskSecrets`、`apiChatCompletion` |
 | `research-dispatch/models` | `./lib/models.mjs` | 本地模型探测与缓存同步（`probeAgentModelsFromConfigs`、`refreshAgyModelsCache`、`agyConfigModel`）、模型归一化、家族归属与署名核验 |
 | `research-dispatch/telemetry` | `./lib/telemetry.mjs` | 实时沙箱 Worker 遥测账本、DSH 工作区发现、`S0→S6` 盘面快照 `buildSwarmSnapshot` 与人工裁决原子落盘 `writeHumanVerdict` |
+| `research-dispatch/auto` | `./lib/auto/service.mjs` | `workflowRequest`、`loadProfile`、`printSummary` |
+| `research-dispatch/outcomes` | `./lib/outcomes.mjs` | `validateMetric`、`measure`、`compareReplications` |
 | `research-dispatch/bin` | `./bin/dispatch.mjs` | CLI 主入口 |
-| `research-dispatch/client` | `./lib/client.js` | DSH Bento 全流程编排工作台 + `/swarm` 科研拓扑星图客户端 bundle |
+| `research-dispatch/client` | `./lib/client.js` | DSH 纵向阶段路径全流程编排工作台 + `/swarm` 科研拓扑星图客户端 bundle |
 
 ---
 
-## 目录结构与离线自检
+## 开发与离线自检
 
-```text
-bin/dispatch.mjs              全链路 CLI 入口（init / agents / lineup / scout / pool / diverge / briefs / run / summary / novelty / pilot-stats / check-contract …）
-lib/index.js                  DSH 插件宿主外壳（深度模型目录 + 实时拓扑/裁决回环桥 + 面板保存写穿 syncPanelLineupToSeats）
-lib/client.js                 DSH Bento 编排工作台 + /swarm 实时科研拓扑星图客户端 bundle
-lib/telemetry.mjs             实时沙箱遥测账本、工作区智能识别、S0→S6 拓扑图聚合与人类裁决写盘引擎
-lib/workflow.mjs              上下游纯 Node 确定性闸门与跨宿主 initProject 脚手架
-lib/pilot-stats.mjs           Pilot 探针配对统计检验与合规子集偏差分析
-lib/validators.mjs            锚点校验、YAML 卡片校验、待裁决扫描、五维 /25 自动 Ranking 总表 _summary.md 与内置 API 调用
-lib/run.mjs                   仓外 os.tmpdir() 隔离的四阶段执行引擎（scout / diverge / review / novelty）
-lib/registry.mjs              单一真源座位表加载、四阶段阵容解析（resolveStagePlan）、lineup 原子更新与面板写穿同步
-lib/models.mjs                五大 CLI 零子进程深度模型探测、模型身份回读与签名核验
-lib/flow-tools.mjs            research_dispatch 向导工具实现（含四阶段快照暴露）
-lib/settings-file.mjs         DSH cordis.patch.yml 作用域受控读取
-examples/                     内置 AGENTS.md / CLAUDE.md / seats.example.json / 四大角色与实验契约标准模板
-skills/research-flow/         跨宿主通用科研流程向导技能（v2.3.0）
-docs/CARD-STYLE.md            五分区设置卡片视觉与文案规范
-cordis.patch.yml              DSH 插件装配声明
-test/                         全离线五套自检套件与静态预览生成器（零联网、不依赖真实付费密钥）
-```
+使用者请参阅[自动科研操作指南](docs/AUTOMATION.md)和[验证规范](docs/VALIDATION.md)。npm 包包含可直接加载的客户端、运行依赖、初始化模板和科研工作流技能。完整源码另含开发脚本、设计约定与测试。
 
-在源码仓库根目录运行全套离线自检（`flow` / `client` / `run` / `standalone` / `workflow` 五套自检套件）：
+| 职责 | 源码位置 |
+| --- | --- |
+| 命令行、宿主装配与工具 | `bin/dispatch.mjs`、`lib/index.js`、`lib/flow-tools.mjs` |
+| 授权与保存 | `lib/project-scope.mjs` 负责会话授权和项目级保存。兼容适配器使用独立的 `lib/legacy-settings.mjs` |
+| 研究派工、校验和证据 | `lib/run.mjs`、`lib/validators.mjs`、`lib/workflow.mjs`、`lib/telemetry.mjs` |
+| 自动探索、预算、执行和复算 | `lib/auto/`、`lib/experiment-checks.mjs`、`lib/replication.mjs`、`lib/replay.mjs` |
+| DSH 界面 | `src/client/` 为源码，`lib/client.js` 为提交和分发的单文件产物 |
+| 测试与设计规范 | `test/` 与 `docs/CARD-STYLE.md` 只在源码树中维护 |
+
+在插件源码目录安装锁定的开发依赖后执行以下命令。
 
 ```bash
+npm run build:client
+npm run check:client-build
 npm test
-node test/preview.mjs   # 重新生成 test/preview.html
 ```
+
+浏览器测试在系统临时目录生成独立夹具并自动清理。需要手工预览时再运行 `node test/preview.mjs`，本地生成的 `test/preview.html`、`test/preview-states/` 和截图不纳入版本控制。历史界面证据另存于 `research-dispatch-design-history.zip`。
+
+自动流程可单独执行 `npm run test:auto`。准备好独立且已链接插件的 DSH 测试配置后，先运行 `npm run test:dsh`，再运行 `node test/tools/dsh-concurrent.mjs`。本地容器专项 `npm run test:cpu` 仅使用明确指定的现有镜像和 CPU。
 
 ## License
 

@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import {computePairedStats,formatPairedStatsReport} from '../lib/pilot-stats.mjs';
+
+const rows=(n,f)=>Array.from({length:n},(_,id)=>({id,...f(id)}));
+const a=rows(100,id=>({correct:id<70})), b=rows(100,id=>({correct:id<40}));
+const drop=computePairedStats(a,b);
+assert.equal(drop.delta_pp,-30);
+assert.equal(drop.exceeds_2sigma_mde,true);
+assert.doesNotMatch(formatPairedStatsReport(drop),/PASS/,'A07 noise threshold must not label a regression PASS');
+assert.throws(()=>computePairedStats([{id:1,latency:20}],[{id:1,latency:12}],{correctField:'latency'}),/单位|metric/);
+const {measure, validateMetric, compareReplications,formatMeasurement}=await import('../lib/outcomes.mjs');
+const metric={field:'correct',unit:'%',goal:'max',threshold:2,change:'pp',uncertainty:'paired',minItems:20};
+assert.equal(measure(a,b,metric).status,'unsupported');
+assert.equal(measure(b,a,metric).status,'supported');
+assert.equal(measure(a,a,metric).status,'inconclusive');
+assert.equal(measure(a.slice(0,5),b.slice(0,5),metric).status,'inconclusive');
+const biased=rows(100,id=>({correct:id<50,ok:id<50}));
+const matched=measure(a,biased,{...metric,compliantField:'ok',minCoverage:.75});
+assert.equal(matched.status,'unsupported');
+assert.equal(matched.subset.coverage,.5);
+assert.equal(matched.subset.delta,0);
+assert.throws(()=>measure(a,biased.slice(2),metric),/不对齐/);
+assert.throws(()=>measure(a,biased,{...metric,compliantField:'missing'}),/missing/);
+assert.throws(()=>validateMetric({...metric,goal:'none'}));
+assert.throws(()=>validateMetric({...metric,threshold:-1}));
+assert.throws(()=>validateMetric({...metric,threshold:0/0}));
+console.log('A07 direction, power, selection bias, alignment, invalid metric handling');
+const timing={field:'latency',unit:'ms',goal:'min',change:'relative',threshold:15,uncertainty:'deterministic',
+ constraints:[{field:'rmse',op:'<=',limit:.02,unit:'m',reduce:'max'}]};
+const arm=(v,e,scenario=0)=>rows(8,id=>({latency:v,rmse:e,sample:{frame:id,load:scenario}}));
+const fast=measure(arm(20,.017),arm(16,.018),timing);
+assert.equal(fast.change,-20);assert.equal(fast.status,'supported');
+const fail=measure(arm(25,.015,1),arm(20,.026,1),timing);
+assert.equal(fail.status,'unsupported');assert.equal(fail.constraints[0].satisfied,false);
+const pass=measure(arm(25,.015,1),arm(20,.02,1),timing);
+assert.equal(pass.status,'supported');
+const speed=measure(arm(20,.016),rows(8,id=>({latency:10+4*(id%2),rmse:.018,sample:{frame:id,load:0}})),timing);
+assert.deepEqual([speed.a,speed.b,speed.change],[20,12,-40]);
+assert.ok(formatMeasurement(speed).includes('12 ms'));
+assert.ok(!formatMeasurement(speed).includes('2000%'));
+assert.throws(()=>measure(arm(20,.016),rows(8,()=>({latency:10})),timing),/rmse/);
+assert.equal(measure(arm(0,.01),arm(-1,.01),timing).status,'inconclusive');
+console.log('A08 units, delta, relative thresholds, guardrails and zero denominator');
+const first={jobId:'one',inputSha:'sample',planSha:'plan',methodSha:'method',resultSha:'111',condition:'trial',measurement:fast};
+const repeat={...first,jobId:'two',inputSha:'held-out',resultSha:'222',condition:'replica',measurement:pass};
+assert.equal(compareReplications(first).status,'awaiting_replication');
+assert.equal(compareReplications(first,repeat).status,'reliable');
+for(const key of ['jobId','inputSha','resultSha','condition'])
+ assert.notEqual(compareReplications(first,{...repeat,[key]:first[key]}).status,'reliable',key);
+for(const key of ['planSha','methodSha'])
+ assert.notEqual(compareReplications(first,{...repeat,[key]:'changed'}).status,'reliable',key);
+assert.equal(compareReplications(first,{...repeat,measurement:fail}).status,'unsupported');
+console.log('A09 independent data, version and job checks');

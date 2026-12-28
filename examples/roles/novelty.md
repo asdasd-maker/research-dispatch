@@ -26,7 +26,7 @@
 保存文件名须以 `<idea_id>.md` 或 `novelty-<idea_id>.md` 命名（例如 `npx research-dispatch novelty <工单路径或ID> [--topic <slug>]` 默认落盘至 `papers/novelty/<idea_id>.md` 并自动运行 `check-novelty` 闸门），其中 `idea_id` 必须与文件名一致：
 
 ```yaml
-idea_id: "idea_01"
+idea_id: "<照抄本工单唯一 ID>"
 duplication_risk: low # 仅允许填 low | mid | high
 closest_works:
   - title: "Exact Paper Title From Search Result"

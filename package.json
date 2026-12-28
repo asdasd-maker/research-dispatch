@@ -1,7 +1,7 @@
 {
   "name": "research-dispatch",
-  "version": "2.3.1",
-  "description": "Universal pure-Node AI research workflow engine (v2.3.1): dsh-claude-style minimalist stage studio with @deepseek-ai/dsh-client-ui-primitives + interactive pan/zoom /swarm live topology graph over native DSH connection RPC, 4-stage multi-agent orchestration (literature scout, blank-slate or dead-end-aware diverge, isolated blind review with ranked 5D summary, and pre-contract novelty), live CLI model discovery, paired pilot stats, and frozen contracts across Antigravity (agy), Claude Code, Codex, Cursor, Kimi Code, and DeepSeek Harness.",
+  "version": "2.4.1-rc.2",
+  "description": "Project-scoped DSH and cross-host research CLI. Budgeted literature search, baseline signoff, multi-model hypotheses, isolated review, local or SSH container pilots and independent replication with human decisions.",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -14,7 +14,9 @@
     "./telemetry": "./lib/telemetry.mjs",
     "./bin": "./bin/dispatch.mjs",
     "./client": "./lib/client.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./auto": "./lib/auto/service.mjs",
+    "./outcomes": "./lib/outcomes.mjs"
   },
   "bin": {
     "research-dispatch": "./bin/dispatch.mjs"
@@ -24,13 +26,19 @@
     "bin/",
     "skills/",
     "examples/",
-    "docs/",
+    "docs/AUTOMATION.md",
+    "docs/VALIDATION.md",
     "cordis.patch.yml",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "test": "node test/flow.selftest.mjs && node test/client.selftest.mjs && node test/run.selftest.mjs && node test/standalone.selftest.mjs && node test/workflow.selftest.mjs"
+    "build:client": "node scripts/build-client.mjs",
+    "check:client-build": "node scripts/build-client.mjs --check",
+    "test": "node scripts/build-client.mjs --check && node test/flow.selftest.mjs && node test/settings-host.selftest.mjs && node test/client.selftest.mjs && node test/client-lifecycle.selftest.mjs && node test/client-refactor.selftest.mjs && node test/client-topology-4b.selftest.mjs && node test/narrow-rail.browser.mjs && node test/client-boundary.selftest.mjs && node test/run.selftest.mjs && node test/standalone.selftest.mjs && node test/workflow.selftest.mjs && node test/client-4d-theme.selftest.mjs && node test/extreme-container.browser.mjs && npm run test:auto",
+    "test:auto": "node test/project-scope.selftest.mjs && node test/outcomes.selftest.mjs && node test/integrity.selftest.mjs && node test/billing.selftest.mjs && node test/task-ledger.selftest.mjs && node test/executor.selftest.mjs && node test/auto-guards.selftest.mjs && node test/auto.selftest.mjs && node test/audit-fixes.selftest.mjs && node test/repair2.selftest.mjs",
+    "test:cpu": "node test/tools/local-container-check.mjs && node test/tools/cpu-flow.mjs",
+    "test:dsh": "node test/tools/dsh-projects-host-check.mjs"
   },
   "keywords": [
     "research-workflow",
@@ -83,5 +91,9 @@
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "^3.18.1"
+  },
+  "bundledDependencies": ["@deepseek-ai/schemastery"],
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

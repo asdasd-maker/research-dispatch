@@ -446,7 +446,7 @@ try {
   const e2eWs = mkTmp('full-s0-s6');
   const TOPIC = 'rlvr-calib';
 
-  t('S0 init --topic & agents：一键生成 13 份跨宿主标准骨架，二次执行默认跳过不覆盖，agents --json 正常探测', () => {
+  t('S0 init --topic & agents：生成跨宿主标准骨架和自动模式示例，二次执行默认跳过不覆盖，agents --json 正常探测', () => {
     const rInit = runCli(e2eWs, ['init', '--topic', TOPIC]);
     assert.equal(rInit.rc, 0, 'init 应退 0：\n' + rInit.out);
     const expectedFiles = [
@@ -458,6 +458,8 @@ try {
       'roles/reviewer.md',
       'roles/novelty.md',
       'baselines/TEMPLATE.REPRO.md',
+      'dispatch/automation.example.json',
+      'dispatch/metric-latency.example.json',
       'baselines/TEMPLATE.BRIEF_BLOCK.md',
       'contract/TEMPLATE.md',
       'contract/CHANGELOG.md',
@@ -1959,7 +1961,8 @@ try {
     );
     const fcSnapAfter = tel.buildSwarmSnapshot(p1Ws, { topic: 'fc' });
     const s45StgAfter = fcSnapAfter.stages.find((s) => s.id === 'S4.5');
-    assert.equal(s45StgAfter.status, 'done', 'P1 #2：通过 checkNoveltyReport 的合格 mid 报告必须正常点亮 S4.5');
+    assert.equal(s45StgAfter.status, 'pending', 'A06：有查新但无实验，S4.5 必须待完成');
+    assert.ok(s45StgAfter.badge.includes('查新 1') && s45StgAfter.badge.includes('初验 0'), '分开显示查新与验证');
 
     // 3) P1 #3：模板行、正文代码块示例、空/损坏 brief_sha、双勾选、已删 brief 均拦截；真实历史归档 verdict 全数可读
     const tplV = val.parseVerdictText('决定: go | revise | kill\n\n```md\nDecision: go\n```\n');

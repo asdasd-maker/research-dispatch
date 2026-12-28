@@ -1,0 +1,52 @@
+{
+  "limits": {
+    "modelCalls": 60,
+    "gpuHours": 0,
+    "wallMinutes": 240,
+    "rounds": 3
+  },
+  "target": {
+    "kind": "ssh",
+    "host": "research-lab",
+    "workDir": "/srv/research/isolated",
+    "image": "<指定已有镜像的 sha256:摘要 或 registry/name@sha256:摘要>",
+    "interpreter": "python3",
+    "devices": [],
+    "cpus": 2,
+    "memoryMB": 4096,
+    "seconds": 600,
+    "sourceMB": 180,
+    "allowGithub": false,
+    "allowImagePull": false,
+    "repositories": [],
+    "assets": [],
+    "editableFiles": []
+  },
+  "workers": {
+    "generators": [
+      "codex",
+      "claude"
+    ],
+    "scout": "codex",
+    "planner": "codex",
+    "coder": "codex",
+    "novelty": "claude",
+    "review": [
+      "codex",
+      "claude"
+    ],
+    "perModel": 4,
+    "history": true
+  },
+  "paperCount": 5,
+  "maxRepairs": 1,
+  "policy": {
+    "ranking": "auto",
+    "topK": 1,
+    "adaptive": true,
+    "minConfidence": 0.5,
+    "ablation": "required",
+    "weights": null
+  },
+  "pricing": null
+}

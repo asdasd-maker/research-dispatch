@@ -1,0 +1,282 @@
+@keyframes rdpFlow{to{stroke-dashoffset:-24}}
+@keyframes rdpPulse{0%,100%{opacity:1}50%{opacity:.42}}
+@container (max-width:900px){.rdp-swarm-body{grid-template-columns:minmax(0,1fr)}
+.rdp-drawer{max-height:none;overflow:visible}
+.rdp-rail{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:900px){.rdp-swarm-body{grid-template-columns:minmax(0,1fr)}
+.rdp-drawer{max-height:none;overflow:visible}
+.rdp-rail{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container (max-width:760px){.rdp-verdict-body{grid-template-columns:minmax(0,1fr);gap:10px}
+.rdp-context-main{align-items:stretch}
+.rdp-verdict-head{align-items:stretch}
+.rdp-verdict-busy{align-self:flex-start}}
+@media (max-width:760px){.rdp-verdict-body{grid-template-columns:minmax(0,1fr);gap:10px}
+.rdp-context-main{align-items:stretch}
+.rdp-verdict-head{align-items:stretch}
+.rdp-verdict-busy{align-self:flex-start}}
+@container (max-width:600px){.rdp-rail{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rdp-ideas-strip{flex-wrap:wrap;overflow-x:visible;align-items:flex-start}
+.rdp-idea-chip{white-space:normal;height:auto;min-height:26px;max-width:100%;text-align:left;line-height:1.35;padding:4px 9px}
+.rdp-context-statuses{min-width:0}
+.rdp-context-status,.rdp-context-todo{height:auto;border-radius:0;white-space:normal;overflow-wrap:anywhere}
+.rdp-context-buttons{flex-wrap:wrap}
+.rdp-verdict-dock{padding:12px 2px 10px}
+.rdp-verdict-btns{gap:4px}
+.rdp-vbtn{font-size:11px;padding:0 4px}
+.rdp-stage-card{padding:6px 8px 5px}
+.rdp-stage-card.is-active{padding-top:5px}
+.rdp-canvas-viewport{overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;scrollbar-width:thin;overscroll-behavior-x:contain}
+.rdp-svg{min-height:0;min-width:980px}
+.rdp-verdict-empty{padding:10px 2px 0}
+.rdp-in-path{width:100%}}
+@media (max-width:600px){.rdp-rail{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rdp-ideas-strip{flex-wrap:wrap;overflow-x:visible;align-items:flex-start}
+.rdp-idea-chip{white-space:normal;height:auto;min-height:26px;max-width:100%;text-align:left;line-height:1.35;padding:4px 9px}
+.rdp-context-statuses{min-width:0}
+.rdp-context-status,.rdp-context-todo{height:auto;border-radius:0;white-space:normal;overflow-wrap:anywhere}
+.rdp-context-buttons{flex-wrap:wrap}
+.rdp-verdict-dock{padding:12px 2px 10px}
+.rdp-verdict-btns{gap:4px}
+.rdp-vbtn{font-size:11px;padding:0 4px}
+.rdp-stage-card{padding:6px 8px 5px}
+.rdp-stage-card.is-active{padding-top:5px}
+.rdp-canvas-viewport{overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;scrollbar-width:thin;overscroll-behavior-x:contain}
+.rdp-svg{min-height:0;min-width:980px}
+.rdp-verdict-empty{padding:10px 2px 0}
+.rdp-in-path{width:100%}}
+@container (max-width:760px){.rdp-topology-entry{align-items:flex-start;flex-direction:column}
+.rdp-topology-entry .rdp-btn{width:100%}
+.rdp-topology-entry-fallback-note{flex:1 1 auto}}
+@media (max-width:760px){.rdp-topology-entry{align-items:flex-start;flex-direction:column}
+.rdp-topology-entry .rdp-btn{width:100%}
+.rdp-topology-entry-fallback-note{flex:1 1 auto}}
+@container (max-width:760px){.rdp-lineup .rdp-project,.rdp-lineup .rdp-stage-row{grid-template-columns:minmax(0,1fr);row-gap:12px}
+.rdp-lineup .rdp-stage-desc{max-width:56ch}}
+@media (max-width:760px){.rdp-lineup .rdp-project,.rdp-lineup .rdp-stage-row{grid-template-columns:minmax(0,1fr);row-gap:12px}
+.rdp-lineup .rdp-stage-desc{max-width:56ch}}
+@container (max-width:460px){.rdp-lineup .rdp-project-row{flex-wrap:wrap}
+.rdp-lineup .rdp-project-row .rdp-in-path{flex-basis:100%}}
+@media (max-width:460px){.rdp-lineup .rdp-project-row{flex-wrap:wrap}
+.rdp-lineup .rdp-project-row .rdp-in-path{flex-basis:100%}}
+@container (max-width:460px){.rdp-lineup .rdp-field-controls,.rdp-lineup .rdp-vote-controls{grid-template-columns:minmax(0,1fr) 116px}
+.rdp-lineup .rdp-field-controls>.rdp-exec-pick{grid-column:1/-1}
+.rdp-lineup .rdp-field-controls>.rdp-effort-pick{width:100%}
+.rdp-lineup .rdp-field-controls .rdp-effort-btn{width:100%;box-sizing:border-box}}
+@media (max-width:460px){.rdp-lineup .rdp-field-controls,.rdp-lineup .rdp-vote-controls{grid-template-columns:minmax(0,1fr) 116px}
+.rdp-lineup .rdp-field-controls>.rdp-exec-pick{grid-column:1/-1}
+.rdp-lineup .rdp-field-controls>.rdp-effort-pick{width:100%}
+.rdp-lineup .rdp-field-controls .rdp-effort-btn{width:100%;box-sizing:border-box}}
+@container (max-width:560px){.rdp-lineup .rdp-review-editor .rdp-add{flex:1 1 100%;min-width:0}}
+@media (max-width:560px){.rdp-lineup .rdp-review-editor .rdp-add{flex:1 1 100%;min-width:0}}
+@container (max-width:760px){.rdp-swarm-bar{gap:6px 10px;padding:8px 10px}
+.rdp-context-main{flex:1 1 100%;flex-wrap:wrap;gap:4px 10px}
+.rdp-context-project,.rdp-context-topic{flex-basis:auto;max-width:100%}
+.rdp-context-actions{flex:1 1 100%;justify-content:space-between}
+.rdp-right-rail .rdp-verdict-head{flex-direction:column}}
+@media (max-width:760px){.rdp-swarm-bar{gap:6px 10px;padding:8px 10px}
+.rdp-context-main{flex:1 1 100%;flex-wrap:wrap;gap:4px 10px}
+.rdp-context-project,.rdp-context-topic{flex-basis:auto;max-width:100%}
+.rdp-context-actions{flex:1 1 100%;justify-content:space-between}
+.rdp-right-rail .rdp-verdict-head{flex-direction:column}}
+@container (max-width:600px){.rdp-swarm-shell{padding:10px 8px;gap:7px}
+.rdp-swarm-bar{padding:8px 10px}
+.rdp-context-main{flex-direction:column;align-items:flex-start;gap:3px}
+.rdp-context-actions{align-items:center;gap:6px 8px}
+.rdp-context-statuses{flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 8px;max-width:100%}
+.rdp-context-status,.rdp-context-todo{min-height:22px;padding:0;font-size:11px;line-height:1.35}
+.rdp-context-todo{padding-left:0;border-left:0}
+.rdp-context-buttons{flex:0 0 auto}
+.rdp-context-project .rdp-context-value,.rdp-context-topic .rdp-context-value{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
+.rdp-swarm-shell .rdp-rail{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:5px}
+.rdp-swarm-shell .rdp-rail .rdp-stage-card{padding:0 6px 2px 0;min-height:38px}
+.rdp-swarm-shell .rdp-rail .rdp-stage-card.is-active{padding:0 6px 2px 0}
+.rdp-swarm-shell .rdp-rail .rdp-stage-name{font-size:11px}
+.rdp-ideas-strip .rdp-rank-main{height:28px;padding:0 2px;white-space:nowrap;flex:0 1 auto;max-width:calc(100% - 74px)}
+.rdp-ideas-strip .rdp-rank-main .rdp-idea-name{white-space:nowrap}
+.rdp-ideas-more .rdp-idea-chip{height:auto;min-height:24px;max-width:100%;text-align:left;line-height:1.35;padding:3px 8px}
+.rdp-right-rail .rdp-drawer{padding:12px}
+.rdp-right-rail .rdp-verdict-empty-wrap{padding:12px 12px 0}
+.rdp-canvas-col-pager{display:inline-flex;align-items:center;gap:2px;margin-right:auto}
+.rdp-canvas-legend{gap:6px;padding:6px 8px;flex-wrap:nowrap;justify-content:space-between}
+.rdp-zoom-bar{margin-left:0;flex:0 0 auto}
+.rdp-col-page{height:24px;padding:0 5px;font-size:10.5px}}
+@media (max-width:600px){.rdp-swarm-shell{padding:10px 8px;gap:7px}
+.rdp-swarm-bar{padding:8px 10px}
+.rdp-context-main{flex-direction:column;align-items:flex-start;gap:3px}
+.rdp-context-actions{align-items:center;gap:6px 8px}
+.rdp-context-statuses{flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 8px;max-width:100%}
+.rdp-context-status,.rdp-context-todo{min-height:22px;padding:0;font-size:11px;line-height:1.35}
+.rdp-context-todo{padding-left:0;border-left:0}
+.rdp-context-buttons{flex:0 0 auto}
+.rdp-context-project .rdp-context-value,.rdp-context-topic .rdp-context-value{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
+.rdp-swarm-shell .rdp-rail{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:5px}
+.rdp-swarm-shell .rdp-rail .rdp-stage-card{padding:0 6px 2px 0;min-height:38px}
+.rdp-swarm-shell .rdp-rail .rdp-stage-card.is-active{padding:0 6px 2px 0}
+.rdp-swarm-shell .rdp-rail .rdp-stage-name{font-size:11px}
+.rdp-ideas-strip .rdp-rank-main{height:28px;padding:0 2px;white-space:nowrap;flex:0 1 auto;max-width:calc(100% - 74px)}
+.rdp-ideas-strip .rdp-rank-main .rdp-idea-name{white-space:nowrap}
+.rdp-ideas-more .rdp-idea-chip{height:auto;min-height:24px;max-width:100%;text-align:left;line-height:1.35;padding:3px 8px}
+.rdp-right-rail .rdp-drawer{padding:12px}
+.rdp-right-rail .rdp-verdict-empty-wrap{padding:12px 12px 0}
+.rdp-canvas-col-pager{display:inline-flex;align-items:center;gap:2px;margin-right:auto}
+.rdp-canvas-legend{gap:6px;padding:6px 8px;flex-wrap:nowrap;justify-content:space-between}
+.rdp-zoom-bar{margin-left:0;flex:0 0 auto}
+.rdp-col-page{height:24px;padding:0 5px;font-size:10.5px}}
+@container (max-width:1120px){.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-card.is-attention:not(.is-active) .rdp-stage-name{display:none}
+.rdp-topbar .rdp-cand-label{display:none}
+.rdp-topbar .rdp-cand-sep{display:none}}
+@media (max-width:1120px){.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-card.is-attention:not(.is-active) .rdp-stage-name{display:none}
+.rdp-topbar .rdp-cand-label{display:none}
+.rdp-topbar .rdp-cand-sep{display:none}}
+@container (max-width:900px){.rdp-swarm-shell{overflow-y:auto;overflow-x:hidden}
+.rdp-topbar{position:sticky;top:0;gap:6px 10px}
+.rdp-topbar .rdp-context-main{order:1}
+.rdp-topbar .rdp-context-actions{order:2;margin-left:auto}
+.rdp-topbar .rdp-ideas-strip{order:3;margin-left:0}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-rail{order:4;flex:1 1 100%;margin-left:0;overflow:visible;gap:10px}
+.rdp-topbar .rdp-sync-warning{position:static;flex-basis:100%}
+.rdp-swarm-body{flex:0 0 auto;min-height:0}
+.rdp-right-rail{order:1;flex:0 0 auto;width:100%;min-height:0;border-left:0;border-bottom:1px solid var(--v4-line-1);overflow:visible}
+.rdp-workbench{order:2;display:block;flex:0 0 auto;min-height:0;overflow:visible;padding:12px 14px 16px;background:var(--v4-bg-app)}
+.rdp-workbench .rdp-canvas-card{height:420px;min-height:420px;border:1px solid var(--v4-line-1);border-radius:10px;background:radial-gradient(circle at 1px 1px,var(--v4-line-2) 1px,transparent 0) 0 0/20px 20px,var(--v4-bg-app);overflow:hidden}
+.rdp-workbench .rdp-canvas-viewport{position:absolute;inset:0;padding-bottom:38px}
+.rdp-workbench .rdp-bottom-drawer{height:auto;max-height:none;margin-top:12px;border:1px solid var(--v4-line-1);border-radius:10px;background:var(--v4-bg-panel);overflow:visible}}
+@media (max-width:900px){.rdp-swarm-shell{overflow-y:auto;overflow-x:hidden}
+.rdp-topbar{position:sticky;top:0;gap:6px 10px}
+.rdp-topbar .rdp-context-main{order:1}
+.rdp-topbar .rdp-context-actions{order:2;margin-left:auto}
+.rdp-topbar .rdp-ideas-strip{order:3;margin-left:0}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-rail{order:4;flex:1 1 100%;margin-left:0;overflow:visible;gap:10px}
+.rdp-topbar .rdp-sync-warning{position:static;flex-basis:100%}
+.rdp-swarm-body{flex:0 0 auto;min-height:0}
+.rdp-right-rail{order:1;flex:0 0 auto;width:100%;min-height:0;border-left:0;border-bottom:1px solid var(--v4-line-1);overflow:visible}
+.rdp-workbench{order:2;display:block;flex:0 0 auto;min-height:0;overflow:visible;padding:12px 14px 16px;background:var(--v4-bg-app)}
+.rdp-workbench .rdp-canvas-card{height:420px;min-height:420px;border:1px solid var(--v4-line-1);border-radius:10px;background:radial-gradient(circle at 1px 1px,var(--v4-line-2) 1px,transparent 0) 0 0/20px 20px,var(--v4-bg-app);overflow:hidden}
+.rdp-workbench .rdp-canvas-viewport{position:absolute;inset:0;padding-bottom:38px}
+.rdp-workbench .rdp-bottom-drawer{height:auto;max-height:none;margin-top:12px;border:1px solid var(--v4-line-1);border-radius:10px;background:var(--v4-bg-panel);overflow:visible}}
+@container (max-width:600px){.rdp-topbar{padding:8px 12px;gap:6px 8px}
+.rdp-topbar .rdp-brand-mark{border-radius:6px}
+.rdp-topbar .rdp-context-actions{margin-left:auto;flex:0 0 auto}
+.rdp-topbar .rdp-context-todo{display:none}
+.rdp-topbar .rdp-context-status{font-size:11px}
+.rdp-topbar .rdp-context-status .rdp-sdot{width:6px;height:6px}
+.rdp-topbar .rdp-context-buttons .rdp-btn:not(.rdp-primary){font-size:0;gap:0;padding:0 4px;width:28px;justify-content:center}
+.rdp-topbar .rdp-context-buttons .rdp-btn:not(.rdp-primary) svg{width:15px;height:15px}
+.rdp-topbar .rdp-ideas-strip{order:3}
+.rdp-topbar .rdp-cand-btn{height:26px;padding:0 6px;font-size:11.5px}
+.rdp-topbar .rdp-ideas-more{top:30px;min-width:260px}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-rail{order:4;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin-top:2px;padding:9px 10px 8px;border:1px solid var(--v4-line-1);border-radius:10px;background:var(--v4-bg-panel);overflow:visible}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-card{flex-direction:column;align-items:flex-start;gap:3px;height:auto;min-height:30px;min-width:0}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-top{display:flex;align-items:center;justify-content:flex-start;gap:4px;width:100%;height:auto}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-id{font-size:10px}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-dot{width:6px;height:6px}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-card.is-attention:not(.is-active) .rdp-stage-name{display:none}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-cnt{display:none}
+.rdp-right-rail .rdp-verdict-dock{padding:14px 16px 12px}
+.rdp-right-rail .rdp-side-evidence{padding:14px 16px 16px}
+.rdp-workbench{padding:10px 12px 16px}
+.rdp-workbench .rdp-canvas-card{height:auto;min-height:0;border:0;border-radius:0;background:transparent;overflow:visible}
+.rdp-workbench .rdp-canvas-viewport{display:none}
+.rdp-workbench .rdp-canvas-legend{display:none}
+.rdp-channel-list{display:flex;flex-direction:column;gap:14px;padding:0 0 4px}
+.rdp-channel-group{display:flex;flex-direction:column;gap:6px;padding:0 0 10px;border-bottom:1px solid var(--v4-line-1)}
+.rdp-channel-group:last-child{border-bottom:0}
+.rdp-channel-hd{display:flex;align-items:center;gap:6px;padding:0 2px;font-size:11.5px;font-weight:600;color:var(--v4-ink-2)}
+.rdp-channel-code{font-family:var(--v4-mono);font-size:10.5px;font-weight:500;color:var(--v4-ink-3)}
+.rdp-channel-count{margin-left:auto;font-weight:450;color:var(--v4-ink-3)}
+.rdp-channel-empty{padding:6px 2px;font-size:11.5px;color:var(--v4-ink-3)}
+.rdp-channel-node{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:9px 12px;border:1px solid var(--v4-line-2);border-radius:8px;background:var(--v4-bg-raise);box-shadow:var(--v4-sh-1);color:var(--v4-ink-1);text-align:left}
+.rdp-channel-node.is-selected{border-color:var(--v4-accent);box-shadow:0 0 0 2px var(--v4-accent-tint),var(--v4-sh-1)}
+.rdp-channel-node.tone-active{--rdp-node-accent:var(--v4-accent)}
+.rdp-channel-node.tone-success{--rdp-node-accent:var(--v4-ok)}
+.rdp-channel-node.tone-warn{--rdp-node-accent:var(--v4-warn)}
+.rdp-channel-node.tone-error{--rdp-node-accent:var(--v4-err)}
+.rdp-channel-node.tone-muted{--rdp-node-accent:var(--v4-ink-3)}
+.rdp-channel-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
+.rdp-channel-title{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--v4-ink-1)}
+.rdp-channel-sub{font-size:11.5px;color:var(--v4-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rdp-channel-badge{flex:0 0 auto;max-width:46%;font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--rdp-node-accent,var(--v4-ink-2))}
+.rdp-workbench .rdp-bottom-drawer{height:auto;max-height:none;margin-top:12px;padding:12px 14px 14px;border:1px solid var(--v4-line-1);border-radius:10px;background:var(--v4-bg-panel);overflow:visible}
+.rdp-drawer-hd{flex-wrap:wrap}
+.rdp-drawer-file{margin-left:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.rdp-drawer-grid{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible}
+.rdp-quote{max-height:none}}
+@media (max-width:600px){.rdp-topbar{padding:8px 12px;gap:6px 8px}
+.rdp-topbar .rdp-brand-mark{border-radius:6px}
+.rdp-topbar .rdp-context-actions{margin-left:auto;flex:0 0 auto}
+.rdp-topbar .rdp-context-todo{display:none}
+.rdp-topbar .rdp-context-status{font-size:11px}
+.rdp-topbar .rdp-context-status .rdp-sdot{width:6px;height:6px}
+.rdp-topbar .rdp-context-buttons .rdp-btn:not(.rdp-primary){font-size:0;gap:0;padding:0 4px;width:28px;justify-content:center}
+.rdp-topbar .rdp-context-buttons .rdp-btn:not(.rdp-primary) svg{width:15px;height:15px}
+.rdp-topbar .rdp-topic-menu{display:none}
+.rdp-topbar .rdp-ideas-strip{order:3}
+.rdp-topbar .rdp-cand-btn{height:26px;padding:0 6px;font-size:11.5px}
+.rdp-topbar .rdp-ideas-more{top:30px;min-width:260px}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-rail{order:4;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin-top:2px;padding:9px 10px 8px;border:1px solid var(--v4-line-1);border-radius:10px;background:var(--v4-bg-panel);overflow:visible}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-card{flex-direction:column;align-items:flex-start;gap:3px;height:auto;min-height:30px;min-width:0}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-top{display:flex;align-items:center;justify-content:flex-start;gap:4px;width:100%;height:auto}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-id{font-size:10px}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-dot{width:6px;height:6px}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-card.is-attention:not(.is-active) .rdp-stage-name{display:none}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-cnt{display:none}
+.rdp-right-rail .rdp-verdict-dock{padding:14px 16px 12px}
+.rdp-right-rail .rdp-side-evidence{padding:14px 16px 16px}
+.rdp-workbench{padding:10px 12px 16px}
+.rdp-workbench .rdp-canvas-card{height:auto;min-height:0;border:0;border-radius:0;background:transparent;overflow:visible}
+.rdp-workbench .rdp-canvas-viewport{display:none}
+.rdp-workbench .rdp-canvas-legend{display:none}
+.rdp-channel-list{display:flex;flex-direction:column;gap:14px;padding:0 0 4px}
+.rdp-channel-group{display:flex;flex-direction:column;gap:6px;padding:0 0 10px;border-bottom:1px solid var(--v4-line-1)}
+.rdp-channel-group:last-child{border-bottom:0}
+.rdp-channel-hd{display:flex;align-items:center;gap:6px;padding:0 2px;font-size:11.5px;font-weight:600;color:var(--v4-ink-2)}
+.rdp-channel-code{font-family:var(--v4-mono);font-size:10.5px;font-weight:500;color:var(--v4-ink-3)}
+.rdp-channel-count{margin-left:auto;font-weight:450;color:var(--v4-ink-3)}
+.rdp-channel-empty{padding:6px 2px;font-size:11.5px;color:var(--v4-ink-3)}
+.rdp-channel-node{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:9px 12px;border:1px solid var(--v4-line-2);border-radius:8px;background:var(--v4-bg-raise);box-shadow:var(--v4-sh-1);color:var(--v4-ink-1);text-align:left}
+.rdp-channel-node.is-selected{border-color:var(--v4-accent);box-shadow:0 0 0 2px var(--v4-accent-tint),var(--v4-sh-1)}
+.rdp-channel-node.tone-active{--rdp-node-accent:var(--v4-accent)}
+.rdp-channel-node.tone-success{--rdp-node-accent:var(--v4-ok)}
+.rdp-channel-node.tone-warn{--rdp-node-accent:var(--v4-warn)}
+.rdp-channel-node.tone-error{--rdp-node-accent:var(--v4-err)}
+.rdp-channel-node.tone-muted{--rdp-node-accent:var(--v4-ink-3)}
+.rdp-channel-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
+.rdp-channel-title{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--v4-ink-1)}
+.rdp-channel-sub{font-size:11.5px;color:var(--v4-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rdp-channel-badge{flex:0 0 auto;max-width:46%;font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--rdp-node-accent,var(--v4-ink-2))}
+.rdp-workbench .rdp-bottom-drawer{height:auto;max-height:none;margin-top:12px;padding:12px 14px 14px;border:1px solid var(--v4-line-1);border-radius:10px;background:var(--v4-bg-panel);overflow:visible}
+.rdp-drawer-hd{flex-wrap:wrap}
+.rdp-drawer-file{margin-left:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.rdp-drawer-grid{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible}
+.rdp-quote{max-height:none}}
+@media (prefers-reduced-motion:reduce){.rdp *,.rdp-swarm-shell *,.rdp-topology-entry *,.rdp-topology-fallback *{transition:none!important;animation:none!important}}
+@container (max-width:900px){.rdp-topbar .rdp-context-main{flex-direction:row;flex-wrap:nowrap;align-items:center;gap:5px;flex:1 1 auto;min-width:0;max-width:none}
+.rdp-topbar .rdp-crumb-sep{display:inline}
+.rdp-topbar .rdp-context-project,.rdp-topbar .rdp-context-topic{flex:0 1 auto;min-width:0;max-width:none}
+.rdp-topbar .rdp-context-project .rdp-context-value{max-width:92px}
+.rdp-topbar .rdp-context-topic .rdp-context-value{max-width:170px}}
+@media (max-width:900px){.rdp-topbar .rdp-context-main{flex-direction:row;flex-wrap:nowrap;align-items:center;gap:5px;flex:1 1 auto;min-width:0;max-width:none}
+.rdp-topbar .rdp-crumb-sep{display:inline}
+.rdp-topbar .rdp-context-project,.rdp-topbar .rdp-context-topic{flex:0 1 auto;min-width:0;max-width:none}
+.rdp-topbar .rdp-context-project .rdp-context-value{max-width:92px}
+.rdp-topbar .rdp-context-topic .rdp-context-value{max-width:170px}}
+@container (max-width:600px){.rdp-topbar .rdp-context-main{gap:4px}
+.rdp-topbar .rdp-context-project .rdp-context-value{font-size:11px}
+.rdp-topbar .rdp-context-topic .rdp-context-value{font-size:12.5px}
+.rdp-topbar .rdp-brand-mark{width:22px;height:22px}
+.rdp-topbar .rdp-context-actions{max-width:132px;flex-wrap:nowrap;gap:2px}
+.rdp-topbar .rdp-context-statuses{gap:3px}
+.rdp-topbar .rdp-context-buttons{gap:2px}}
+@media (max-width:600px){.rdp-topbar .rdp-context-main{gap:4px}
+.rdp-topbar .rdp-context-project .rdp-context-value{font-size:11px}
+.rdp-topbar .rdp-context-topic .rdp-context-value{font-size:12.5px}
+.rdp-topbar .rdp-brand-mark{width:22px;height:22px}
+.rdp-topbar .rdp-context-actions{max-width:132px;flex-wrap:nowrap;gap:2px}
+.rdp-topbar .rdp-context-statuses{gap:3px}
+.rdp-topbar .rdp-context-buttons{gap:2px}}
+@container (max-width:600px){.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-rail{position:relative;padding-bottom:30px}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-card.is-active{position:static}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-card.is-active .rdp-stage-name{display:block;position:absolute;left:10px;right:10px;bottom:7px;width:auto;margin:0;font-size:11.5px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;word-break:keep-all}}
+@media (max-width:600px){.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-rail{position:relative;padding-bottom:30px}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-card.is-active{position:static}
+.rdp-swarm-shell.is-embedded .rdp-topbar .rdp-stage-card.is-active .rdp-stage-name{display:block;position:absolute;left:10px;right:10px;bottom:7px;width:auto;margin:0;font-size:11.5px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;word-break:keep-all}}

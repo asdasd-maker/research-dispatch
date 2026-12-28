@@ -6,6 +6,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
+import { measure, formatMeasurement } from '../lib/outcomes.mjs';
 import { run, runDiverge, runScout, runNovelty } from '../lib/run.mjs';
 import * as registryMod from '../lib/registry.mjs';
 import {
@@ -216,7 +217,8 @@ const USAGE = [
   '    novelty <工单路径或ID> [--topic <slug>]      [S4.5] 推式单单隔离派工前置查重并自动运行 check-novelty 闸门',
   '            [--pool <file>] [--out <file>] [--agent <seat[:model]>] [--effort <lv>] [--dry]',
   '    check-novelty <report.md> [--json]           [S4.5] 校验入围候选的前置新颖度查重报告',
-  '    pilot-stats <armA> <armB>                    [S4.5] 计算 Pilot 双臂配对准确率、2σ MDE 与合规子集偏差',
+  '    pilot-stats <armA> <armB> [--metric <file>]  [S4.5] 配对统计，或按有单位的验证计划计算改善与约束',
+  '    auto help                                    自动研究 · 预览、授权、恢复、验收、裁决和复算',
   '                [--compliant-field <k>] [--json]',
   '    check-contract <contract.md> [--record]      [S6] 校验实验与消融契约并写入 5 列 CHANGELOG.md 哈希冻结',
   '                   [--re-record --reason <text>] [--json]',
@@ -232,7 +234,11 @@ const USAGE = [
 export async function main(argv) {
   const cmd = argv[0] || '';
   const rest = argv.slice(1);
-  const root = rootDir();
+  // A read-only evidence export intentionally contains no dispatch/seats.json.
+  // Do not mistake a parent repository for the exported task's root.
+  const root = cmd==='auto' && ['list','report','status','verify'].includes(rest[0])
+    && !process.env.DSH_DISPATCH_ROOT && fs.existsSync(path.resolve('runs','auto'))
+    ? process.cwd() : rootDir();
 
   if (cmd === '' || cmd === '--help' || cmd === '-h' || cmd === 'help') {
     process.stdout.write(USAGE + '\n');
@@ -240,6 +246,36 @@ export async function main(argv) {
   }
 
   // ── 1) init ─────────────────────────────────────────────────────────────
+  if (cmd === 'auto') {
+    const api=await import('../lib/auto/service.mjs');
+    const [op,...argv]=rest;
+    if(!op || ['-h','help','--help'].includes(op)){ process.stdout.write(api.USAGE+'\n');return 0; }
+    const p=parseCliFlags(argv,{booleans:['json','recover'],strings:['topic','config','confirm','revision','idea','note','verdict-sha','model-calls','gpu-hours','minutes','rounds','job','request','usage']});
+    try {
+      if(!p.ok)throw new Error(p.error);
+      if(!['list','plan','status','start','accept','reject','pause','continue','resume','report','verify','decide','export','reconcile'].includes(op))
+        throw new Error('未知自动任务操作 '+op);
+      const needsArg=['plan','decide'].includes(op);
+      if(p.pos.length!==(needsArg?1:0))throw new Error('位置参数有误，请运行 auto help');
+      const f=p.flags;
+      const limits={};
+      for (const [k,name] of Object.entries({'model-calls':'modelCalls','gpu-hours':'gpuHours',minutes:'wallMinutes',rounds:'rounds'})) {
+        if(f[k]!==undefined)limits[name]=Number(f[k]);
+      }
+      if(op!=='plan' && (Object.keys(limits).length || f.config))throw new Error('授权后的目标与预算不可在继续时改写');
+      const result=await api.workflowRequest(root,{op,topic:f.topic,configFile:f.config,direction:p.pos[0],limits,
+        decision:p.pos[0],idea:f.idea,note:f.note,verdictSha:f['verdict-sha'],confirm:f.confirm,recover:f.recover,job:f.job,request:f.request,usage:f.usage,
+        revision:f.revision!==undefined?Number(f.revision):undefined},
+        {onUpdate:p.flags.json?null:(s)=>process.stderr.write('['+s.topic+' v'+s.revision+'] '+s.phaseLabel+'\n')});
+      process.stdout.write((f.json?JSON.stringify(result,null,2):api.printSummary(result))+'\n');
+      return result?.phase==='stopped'||result?.pending?.diagnostic?1:0;
+    }catch(e){
+      if(p.flags?.json)process.stdout.write(JSON.stringify({ok:false,code:e.code||'BAD_REQUEST',error:e.message})+'\n');
+      else process.stderr.write('✗ '+e.message+'\n');
+      return 2;
+    }
+  }
+
   if (cmd === 'init') {
     const p = parseCliFlags(rest, { booleans: ['force', 'json'], strings: ['topic'] });
     if (!p.ok) {
@@ -851,7 +887,7 @@ export async function main(argv) {
   if (cmd === 'pilot-stats') {
     const p = parseCliFlags(rest, {
       booleans: ['json', 'check-prompt'],
-      strings: ['compliant-field', 'id-field', 'item-field', 'correct-field', 'prompt-field', 'bootstrap', 'seed'],
+      strings: ['metric','compliant-field', 'id-field', 'item-field', 'correct-field', 'prompt-field', 'bootstrap', 'seed'],
     });
     if (!p.ok) {
       process.stderr.write('✗ ' + p.error + '\n');
@@ -865,6 +901,21 @@ export async function main(argv) {
     const armBAbs = resolveUserPath(root, p.pos[1]);
     let stats;
     try {
+      if (p.flags.metric) {
+        const plan = JSON.parse(fs.readFileSync(resolveUserPath(root,p.flags.metric),'utf8').replace(/^\uFEFF/,''));
+        const cli = {};
+        if (p.flags['correct-field'] !== undefined) cli.correctField = p.flags['correct-field'];
+        if (p.flags['compliant-field'] !== undefined) cli.compliantField = p.flags['compliant-field'];
+        if (p.flags['item-field'] !== undefined) cli.itemField = p.flags['item-field'];
+        if (p.flags['id-field'] !== undefined) cli.idField = p.flags['id-field'];
+        if (p.flags['prompt-field'] !== undefined) cli.promptField = p.flags['prompt-field'];
+        if (p.flags['check-prompt']) cli.checkPrompt = true;
+        if (p.flags.bootstrap !== undefined) cli.bootstrapIters = Number(p.flags.bootstrap);
+        if (p.flags.seed !== undefined) cli.seed = Number(p.flags.seed);
+        const measurement = measure(armAAbs,armBAbs,plan,cli);
+        process.stdout.write(p.flags.json ? JSON.stringify(measurement,null,2)+'\n' : formatMeasurement(measurement));
+        return 0;
+      }
       stats = computePairedStats(armAAbs, armBAbs, {
         idField: p.flags['id-field'] || 'id',
         itemField: p.flags['item-field'] || null,

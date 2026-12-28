@@ -4,3 +4,9 @@ node_modules/
 *.tgz
 .flow/
 .env*
+# Preview pages and screenshots are local artifacts. Archive selected evidence separately.
+/test/preview.html
+/test/design-proposals/
+/test/preview-states/
+/test/preview-shots-archive/
+/test/preview-shots/
